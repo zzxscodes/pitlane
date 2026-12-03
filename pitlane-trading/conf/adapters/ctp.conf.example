@@ -1,0 +1,48 @@
+# CTP 柜台配置（SimNow 实盘示例）。
+# 由系统 conf 的 adapter = ctp 选中，默认从系统 conf 同目录的
+# adapters/ctp.conf 读取；adapter_conf = FILE 可指定其他位置。
+#
+#   cp -n conf/adapters/ctp.conf.example conf/adapters/ctp.conf
+# 然后填 password，或 export SIMNOW_PASSWORD=...
+# 也认 PITLANE_CTP_PASSWORD / PITLANE_CTP_INVESTOR。
+#
+# SimNow 前置（BrokerID 9999，182.254.243.31）：
+#   盘中 第一组：Trade 30001 / Market 30011（看穿式，监控中心生产秘钥）
+#   盘中 第二组：Trade 30002 / Market 30012
+#   盘中 第三组：Trade 30003 / Market 30013
+#   7×24：Trade 40001 / Market 40011（仅交易日 16:00 起开放；该时段外
+#   连接会被拒，因此默认写第一组盘中地址）
+# 一次只能连一组；前置不可用时换成同组另一个端口，不要只换 Trade 不换 Market。
+
+broker_id = 9999
+investor_id = 249674
+password =
+# 仅当前置返回 141（密码过期）时设置；改密成功后把新值移到 password 并清空这里。
+# 至少 10 位、含 3 类字符。
+# new_password =
+
+app_id = simnow_client_test
+auth_code = 0000000000000000
+
+md_front = tcp://182.254.243.31:30011
+td_front = tcp://182.254.243.31:30001
+
+# 本地账本账号编号。一个进程只交易一个柜台账号；多账号部署时每个账号一套
+# 进程，各自填不同的 acct。编号 = accounts.conf 中的行号（从 1 开始），
+# 且必须指向该文件里 env=live 的那一行。示例 accounts.conf 中 test 行在前，
+# 所以 live 行是 acct=2；不填则默认 1，会落到 test 账号上。
+# acct = 2
+
+# 重启对账。柜台里仍在工作、但没有本地 tag 的委托（孤儿单）默认只记录并
+# 告警、不撤单。只有当这个账号完全由本进程独占时才打开撤单。
+# recover_cancel_orphans = 0
+# 对账完成后，无本地 tag 的在途委托保留多久后自动撤单（毫秒）。0 表示不自动撤，
+# 只升级为严重告警，交由人工处置。
+# recover_orphan_grace_ms = 0
+# 对账整体超时（毫秒）。超时后按退避自动重试；重试期间新单保持拒绝。
+# recover_timeout_ms = 15000
+
+# 开盘后是否拉取一次全量合约目录（控制台搜索用）。模拟柜台的全量回包可能有
+# 数万行、耗时很长，而 CTP 无法取消查询；弱前置上关掉它可避免查询流控占用
+# 报单通道，控制台会退回已配置合约。
+# catalog = 1

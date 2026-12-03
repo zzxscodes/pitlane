@@ -1,0 +1,1188 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pitlane 交易枢纽</title>
+    <link rel="stylesheet" href="assets/app.css">
+</head>
+<body>
+
+<div id="login">
+  <div class="box">
+    <h2>PITLANE</h2>
+    <form onsubmit="return doLogin(event)">
+      <label><span data-t="user">账号</span><input id="l_user" autocomplete="username" value="admin"></label>
+      <label><span data-t="password">密码</span><input id="l_pass" type="password" autocomplete="current-password"></label>
+      <label><span data-t="mode">模式</span><select id="l_mode" onchange="localStorage.setItem('pitlane_mode', this.value)">
+        <option value="test" data-t="modeTestLong">测试模式</option>
+        <option value="live" data-t="modeLiveLong">实盘模式</option></select></label>
+      <div id="l_err" class="err"></div>
+      <button type="submit" data-t="login">登录</button>
+    </form>
+  </div>
+</div>
+
+<header>
+  <h1>PITLANE</h1>
+  <nav id="tabs">
+    <button data-tab="market" data-t="tabMarket" onclick="showTab('market')">行情</button>
+    <button data-tab="ah" data-t="tabAh" onclick="showTab('ah')">跨市</button>
+    <button data-tab="strategies" data-t="tabStrategies" onclick="showTab('strategies')">策略</button>
+    <button data-tab="research" data-t="tabResearch" onclick="showTab('research')">研究</button>
+    <button data-tab="backtest" data-t="tabBacktest" onclick="showTab('backtest')">回测</button>
+    <button data-tab="data" data-t="tabData" onclick="showTab('data')">数据</button>
+    <button data-tab="trade" data-t="tabTrade" onclick="showTab('trade')">交易</button>
+    <button data-tab="product" data-t="tabProduct" onclick="showTab('product')">品种交易</button>
+    <button data-tab="algo" data-t="tabAlgo" onclick="showTab('algo')">算法</button>
+    <button data-tab="portfolio" data-t="tabPortfolio" onclick="showTab('portfolio')">组合</button>
+    <button data-tab="credit" data-t="tabCredit" onclick="showTab('credit')">两融</button>
+    <button data-tab="risk" data-t="tabRisk" onclick="showTab('risk')">风控</button>
+    <button data-tab="ops" data-t="tabOps" onclick="showTab('ops')">运维</button>
+    <button data-tab="clear" data-t="tabClear" onclick="showTab('clear')">清算</button>
+    <button data-tab="account" data-t="tabAccount" onclick="showTab('account')">账号</button>
+  </nav>
+  <span class="grow"></span>
+  <span id="clk" class="pill clock">--:--:--</span>
+  <span id="sess" class="pill">-</span>
+  <span id="st" class="pill">init</span>
+  <span id="mode" class="pill mode-test">-</span>
+  <span id="who" class="pill">-</span>
+  <button id="langBtn" onclick="toggleLang()">EN</button>
+  <button onclick="toggleHelp()" title="快捷键">?</button>
+  <button onclick="logout()" data-t="logout">退出</button>
+</header>
+
+<main>
+  <section id="sysbar">
+    <div class="kpis" id="sys_strip"></div>
+  </section>
+
+  <!-- ================= market ================= -->
+  <section id="p-market">
+    <div class="card span5">
+      <h2><span data-t="watchlist">行情看板</span> <span class="hint" id="wl_meta"></span></h2>
+      <div class="toolbar" style="margin-bottom:6px">
+        <input id="wl_q" placeholder="过滤代码 / 合约号" oninput="renderWatchlist()" autocomplete="off">
+      </div>
+      <div class="wl-wrap">
+        <table class="wl">
+          <thead><tr>
+            <th data-sort="code" onclick="sortWatchlist('code')" data-t="symbol">合约</th>
+            <th data-sort="last" onclick="sortWatchlist('last')" data-t="last">最新</th>
+            <th class="wl-trend" data-t="trend">走势</th>
+            <th data-sort="change" onclick="sortWatchlist('change')" data-t="changePpm">涨跌</th>
+            <th data-sort="bid" onclick="sortWatchlist('bid')" data-t="dtBid">bid</th>
+            <th data-sort="ask" onclick="sortWatchlist('ask')" data-t="dtAsk">ask</th>
+            <th data-sort="ticks" onclick="sortWatchlist('ticks')" data-t="dtRows">笔数</th>
+          </tr></thead>
+          <tbody id="wl_rows"></tbody>
+        </table>
+      </div>
+      <div class="hint" data-t="wlHint">点击一行切换图表与下单合约，表头可排序。</div>
+    </div>
+    <div class="card span7">
+      <div class="toolbar">
+        <label><span data-t="symbol">合约</span><select id="m_symbol" onchange="selectSymbol(this.value, true)"></select></label>
+        <label><span data-t="timeframe">周期</span><select id="m_tf" onchange="loadSeries()">
+          <option value="1000">1s</option><option value="5000">5s</option>
+          <option value="60000" selected>1m</option><option value="300000">5m</option></select></label>
+        <label><span data-t="source">数据源</span><select id="m_src" onchange="loadSeries()">
+          <option value="live" data-t="srcLive">实时内存</option>
+          <option value="tape" data-t="srcTape">盘上 tape</option></select></label>
+        <span class="grow"></span>
+        <span id="m_meta" class="pill">-</span>
+        <span id="m_last" class="pill">-</span>
+      </div>
+      <div class="stats" id="m_stats" style="margin-bottom:8px"></div>
+      <canvas id="m_chart" class="chart tall"></canvas>
+      <canvas id="m_tick" class="chart mini" style="margin-top:10px"></canvas>
+    </div>
+  </section>
+
+  <!-- ================= cross-market ================= -->
+  <section id="p-ah" class="hidden">
+    <div class="card span12">
+      <h2><span data-t="ahTitle">A/H 比价</span> <span class="hint" id="ah_meta"></span></h2>
+      <div class="stats" id="ah_stats" style="margin-bottom:8px"></div>
+      <div class="wl-wrap">
+        <table class="wl">
+          <thead><tr>
+            <th data-t="ahA">A 标的</th>
+            <th data-t="ahH">H 标的</th>
+            <th data-t="last">A 最新</th>
+            <th data-t="last">H 最新</th>
+            <th data-t="ahFx">汇率</th>
+            <th data-t="ahAdjusted">调整后 A</th>
+            <th data-t="ahPremium">溢价</th>
+            <th data-t="ahChange">较上次</th>
+          </tr></thead>
+          <tbody id="ah_rows"></tbody>
+        </table>
+      </div>
+      <div class="hint" data-t="ahHint">溢价 = 调整后 A ÷ (H × 汇率)。H 侧现金分红与送股会先调整 A 价，单边交易日不计入。</div>
+    </div>
+  </section>
+
+  <!-- ================= strategies ================= -->
+  <section id="p-strategies" class="hidden">
+    <div class="card span12">
+      <h2 data-t="stratTitle">策略</h2>
+      <form id="strat_form" onsubmit="return addStrategy(event)">
+        <div class="row">
+          <label><span data-t="stratId">ID</span><input id="st_id" value="s1" autocomplete="off"></label>
+          <label><span data-t="acct">账号</span><span id="st_acct_box" style="display:block"><input id="st_acct" value="default"></span></label>
+          <label><span data-t="instrument">合约 ID</span><input id="st_instrument" type="number" min="1" value="3"></label>
+          <label><span data-t="instrumentB">B 合约 ID</span><input id="st_instrument_b" type="number" min="0" value="4"></label>
+          <label><span data-t="kind">类型</span><select id="st_kind">
+            <option value="1" data-t="kindReturn">收益率</option><option value="2" data-t="kindMomentum">动量</option>
+            <option value="3" data-t="kindVolatility">波动率</option><option value="4" data-t="kindZScore">ZScore</option>
+            <option value="5" data-t="kindEma">EMA</option><option value="6" data-t="kindRsi">RSI</option>
+            <option value="7" data-t="kindOfi">OFI</option><option value="8" data-t="kindImbalance">不平衡</option>
+            <option value="9" data-t="kindPair">配对价差</option></select></label>
+          <label><span data-t="window">窗口</span><input id="st_window" type="number" min="2" max="256" value="16"></label>
+          <label><span data-t="sign">方向</span><select id="st_sign">
+            <option value="1">+1</option><option value="-1">-1</option></select></label>
+          <label><span data-t="threshold">阈值 ppm</span><input id="st_threshold" type="number" min="1" value="10"></label>
+          <label><span data-t="qty">数量</span><input id="st_qty" type="number" min="1" value="1"></label>
+          <label><span data-t="cooldown">冷却 ms</span><input id="st_cooldown" type="number" min="0" value="1000"></label>
+          <label><span data-t="ratioPpm">B/A 比例 ppm</span><input id="st_ratio" type="number" min="1" value="1000000"></label>
+        </div>
+        <button type="submit" data-t="stratAdd">新增策略</button>
+      </form>
+    </div>
+    <div class="card span12">
+      <h2 data-t="pairTitle">配对价差</h2>
+      <table><thead><tr><th data-t="stratId">ID</th><th data-t="stratState">状态</th><th data-t="pairLegs">腿</th>
+        <th data-t="pairZ">Z ppm</th><th data-t="pairSpread">价差</th><th data-t="pairPos">两腿持仓</th>
+        <th data-t="pairRounds">轮次</th><th data-t="pairWinLoss">胜/负</th><th data-t="pairPnl">已实现</th>
+        <th data-t="pairStops">超时/止损</th></tr></thead>
+        <tbody id="pair_rows"></tbody></table>
+    </div>
+    <div class="card span12">
+      <table><thead><tr><th data-t="stratId">ID</th><th data-t="stratState">状态</th><th data-t="kind">类型</th>
+        <th data-t="window">窗口</th><th data-t="sign">方向</th><th data-t="threshold">阈值 ppm</th>
+        <th data-t="acct">账号</th><th data-t="instrument">合约 ID</th><th data-t="factor">因子</th>
+        <th data-t="position">持仓</th><th data-t="signals">信号</th><th data-t="orders">订单</th>
+        <th data-t="rejects">拒单</th><th data-t="note">备注</th><th data-t="gwAction">操作</th></tr></thead>
+        <tbody id="strat_rows"></tbody></table>
+    </div>
+  </section>
+
+  <!-- ================= research ================= -->
+  <section id="p-research" class="hidden">
+    <div class="card span12">
+      <div class="toolbar" style="margin:0">
+        <label style="width:320px"><span data-t="tape">tape 路径</span><input id="rs_tape"></label>
+        <label><span data-t="name">合约</span><input id="rs_name" type="number" min="0" value="1"></label>
+        <button id="rs_run" onclick="runResearch()" data-t="researchRun">运行研究</button>
+        <button id="rs_apply" onclick="applyResearch()" data-t="researchApply">应用到 research.conf</button>
+        <span class="grow"></span>
+        <span id="rs_status" class="pill">-</span>
+      </div>
+      <div class="hint" data-t="tapeHint">tape 留空时使用守护进程当前的 tape。</div>
+    </div>
+    <div class="kpis" id="rs_best"></div>
+    <div class="card span12">
+      <h2 data-t="researchTitle">研究结果</h2>
+      <table><thead><tr><th data-t="kind">类型</th><th data-t="window">窗口</th><th data-t="horizon">持有</th>
+        <th data-t="samples">样本</th><th data-t="ic">IC</th><th data-t="rankIC">RankIC</th>
+        <th data-t="hit">命中</th><th data-t="rsTurnover">换手</th><th data-t="icir">ICIR</th>
+        <th data-t="score">评分</th></tr></thead>
+        <tbody id="rs_rows"></tbody></table>
+    </div>
+  </section>
+
+  <!-- ================= backtest ================= -->
+  <section id="p-backtest" class="hidden">
+    <div class="card span12">
+      <form id="bt_form" class="toolbar" style="margin:0" onsubmit="return runBacktest(event)">
+        <label style="width:320px"><span data-t="tape">tape 路径</span><input id="bt_tape"></label>
+        <label><span data-t="name">合约</span><input id="bt_name" type="number" min="0" value="1"></label>
+        <label><span data-t="kind">类型</span><select id="bt_kind">
+          <option value="1" data-t="kindReturn">收益率</option><option value="2" data-t="kindMomentum">动量</option>
+          <option value="3" data-t="kindVolatility">波动率</option><option value="4" data-t="kindZScore">ZScore</option>
+          <option value="5" data-t="kindEma">EMA</option><option value="6" data-t="kindRsi">RSI</option>
+          <option value="7" data-t="kindOfi">OFI</option><option value="8" data-t="kindImbalance">不平衡</option></select></label>
+        <label><span data-t="window">窗口</span><input id="bt_window" type="number" min="2" max="256" value="16"></label>
+        <label><span data-t="sign">方向</span><select id="bt_sign">
+          <option value="1">+1</option><option value="-1">-1</option></select></label>
+        <label><span data-t="threshold">阈值 ppm</span><input id="bt_threshold" type="number" min="1" value="10"></label>
+        <label><span data-t="qty">数量</span><input id="bt_qty" type="number" min="1" value="1"></label>
+        <label><span data-t="feePpm">手续费 ppm</span><input id="bt_fee" type="number" min="0" value="2"></label>
+        <label><span data-t="cash">现金</span><input id="bt_cash" type="number" min="1" value="100000"></label>
+        <button type="submit" data-t="backtestRun">运行回测</button>
+        <span id="bt_status" class="pill">-</span>
+      </form>
+    </div>
+    <div class="kpis" id="bt_kpis"></div>
+    <div class="card span6">
+      <h2 data-t="btEquity">权益曲线</h2>
+      <canvas id="bt_equity" class="chart mini"></canvas>
+    </div>
+    <div class="card span6">
+      <h2 data-t="btDd">回撤 ppm</h2>
+      <canvas id="bt_dd" class="chart mini"></canvas>
+    </div>
+  </section>
+
+  <!-- ================= data ================= -->
+  <section id="p-data" class="hidden">
+    <div class="card span12">
+      <div class="toolbar" style="margin:0">
+        <label style="width:340px"><span data-t="mdSrc">.plmd 目录 / 文件</span><input id="md_src" placeholder="run/md_raw"></label>
+        <label style="width:300px"><span data-t="mdOut">输出目录 / CSV</span><input id="md_out" placeholder="data/csv"></label>
+        <button id="md_export" onclick="exportMd()" data-t="mdExport">导出 CSV</button>
+        <span id="md_status" class="pill">-</span>
+      </div>
+      <div class="hint" data-t="mdHint">原始行情按合约拆分为引用 CSV，并生成 .prints.csv 逐笔成交。</div>
+    </div>
+    <div class="card span12">
+      <div class="toolbar" style="margin:0">
+        <label style="width:320px"><span data-t="tape">tape 路径</span><input id="dt_path" placeholder="run/tape_ci.plt"></label>
+        <button id="dt_load" onclick="loadTape()" data-t="dtLoad">加载 tape</button>
+        <span id="dt_err" class="hint bad-ink"></span>
+      </div>
+    </div>
+    <div class="kpis" id="dt_chips"></div>
+    <div class="card span12">
+      <div class="toolbar" style="margin:0">
+        <label><span data-t="dtVersion">版本</span><select id="dt_version" onchange="loadTapeRows(0)"></select></label>
+        <label><span data-t="dtSince">起始 us</span><input id="dt_since" inputmode="numeric" placeholder="-"></label>
+        <label><span data-t="dtUntil">结束 us</span><input id="dt_until" inputmode="numeric" placeholder="-"></label>
+        <label><span data-t="dtLimit">每页</span><select id="dt_limit" onchange="loadTapeRows(0)">
+          <option value="50" selected>50</option><option value="100">100</option><option value="200">200</option></select></label>
+        <button class="sm" id="dt_prev" onclick="tapePage(-1)" data-t="dtPrev">上一页</button>
+        <button class="sm" id="dt_next" onclick="tapePage(1)" data-t="dtNext">下一页</button>
+        <span id="dt_range" class="pill">-</span>
+      </div>
+      <table><thead><tr><th data-t="ts">ts</th><th data-t="dtBid">bid</th><th data-t="dtAsk">ask</th>
+        <th data-t="dtLast">last</th><th data-t="dtBidQty">bid_qty</th><th data-t="dtAskQty">ask_qty</th></tr></thead>
+        <tbody id="dt_rows"></tbody></table>
+    </div>
+    <div class="card span12">
+      <h2 data-t="dtDescribe">列统计</h2>
+      <table><thead><tr><th data-t="dtCol">列</th><th data-t="dtMin">min</th><th data-t="dtMax">max</th>
+        <th data-t="dtMean">mean</th><th data-t="dtLastVal">last</th></tr></thead>
+        <tbody id="dt_cols"></tbody></table>
+    </div>
+  </section>
+
+  <!-- ================= trade ================= -->
+  <section id="p-trade" class="hidden">
+    <div class="card span12">
+      <div class="toolbar" style="margin:0">
+        <label style="width:340px"><span data-t="fundAcct">资金账号</span><select id="d_acct" onchange="saveAcct()"></select></label>
+        <span class="hint" data-t="acctHint">直通单、篮子单与 TWAP 共用此账号。</span>
+      </div>
+      <div class="kpis" id="acct_kpis" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card span12">
+      <h2><span data-t="quoteBoard">行情报价</span> <span class="hint" id="tq_meta"></span></h2>
+      <div class="quote-strip" id="tq_rows"></div>
+    </div>
+
+    <div class="card span4">
+      <h2 data-t="depth">盘口</h2>
+      <div class="depth" id="d_depth"></div>
+      <div class="hint" id="d_depth_meta">-</div>
+    </div>
+
+    <div class="card span4">
+      <h2 data-t="directOrder">直通单</h2>
+      <form onsubmit="return sendOrder(event)">
+        <div class="row">
+          <label><span data-t="name">合约</span>
+            <input id="d_find" placeholder="au2612 / 1" autocomplete="off">
+            <select id="d_name" size="1"></select>
+            <button type="button" class="sm" onclick="unsubscribeInstrument()" data-t="unsubscribe">退订</button></label>
+          <label><span data-t="side">方向</span><select id="d_side">
+            <option value="1" data-t="buy">买</option><option value="2" data-t="sell">卖</option></select></label>
+          <label><span data-t="offset">开平</span><select id="d_off">
+            <option value="0" data-t="offOpen">开仓</option><option value="1" data-t="offClose">平仓</option>
+            <option value="2" data-t="offForceClose">强平</option><option value="3" data-t="offCloseToday">平今</option>
+            <option value="4" data-t="offCloseYday">平昨</option><option value="5" data-t="offForceOff">强减</option>
+            <option value="6" data-t="offLocalForceClose">本地强平</option></select></label>
+        </div>
+        <div class="row">
+          <label><span data-t="hedge">投保</span><select id="d_hedge">
+            <option value="0" data-t="hedgeSpec">投机</option><option value="1" data-t="hedgeArb">套利</option>
+            <option value="2" data-t="hedgeHedge">套保</option><option value="3" data-t="hedgeCovered">备兑</option></select></label>
+          <label><span data-t="pxMode">价格类型</span><select id="d_pxmode">
+            <option value="0" data-t="pxLimit">限价</option><option value="1" data-t="pxMarket">市价</option>
+            <option value="2" data-t="pxOpp">对手价</option><option value="3" data-t="pxOwn">己方价</option></select></label>
+          <label><span data-t="tif">时效</span><select id="d_tif">
+            <option value="0" data-t="tifIoc">即时 IOC</option><option value="1" data-t="tifFok">全成或撤 FOK</option>
+            <option value="2" data-t="tifDay">当日 GFD</option></select></label>
+        </div>
+        <div class="row">
+          <label style="flex:1"><span data-t="qty">数量</span>
+            <span class="spin"><button type="button" class="sm" onclick="bumpQty(-1)">−</button>
+            <input id="d_qty" type="number" min="1" required value="1" oninput="estTicket()">
+            <button type="button" class="sm" onclick="bumpQty(1)">+</button></span></label>
+          <label><span data-t="pxZeroTop">价格（0=对手价）</span><input id="d_px" type="number" min="0" step="0.0001" value="0" oninput="estTicket()"></label>
+        </div>
+        <div class="quick" style="margin-top:6px">
+          <button type="button" onclick="quickPrice('opp')" data-t="pxOpp">对手</button>
+          <button type="button" onclick="quickPrice('bid')" data-t="bid1">买一</button>
+          <button type="button" onclick="quickPrice('ask')" data-t="ask1">卖一</button>
+          <button type="button" onclick="quickPrice('last')" data-t="last">最新</button>
+          <button type="button" onclick="quickPrice('upper')" data-t="upper">涨停</button>
+          <button type="button" onclick="quickPrice('lower')" data-t="lower">跌停</button>
+          <span class="hint-inline" id="d_fill"></span>
+        </div>
+        <div class="quick">
+          <button type="button" onclick="setQty(1)">1</button>
+          <button type="button" onclick="setQty(5)">5</button>
+          <button type="button" onclick="setQty(10)">10</button>
+          <button type="button" onclick="setQty(-1)" data-t="allFlat">全平</button>
+          <span class="hint-inline" id="d_est"></span>
+        </div>
+        <label style="flex-direction:row;align-items:center;gap:6px;margin-top:6px">
+          <input id="d_confirm" type="checkbox" style="width:auto"><span data-t="confirmSend">下单确认</span></label>
+        <button type="submit" data-t="sendBtn">下单</button>
+      </form>
+    </div>
+
+    <div class="card span12">
+      <h2><span data-t="recentOrders">最近订单</span> <span class="hint" id="ord_meta"></span></h2>
+      <div class="toolbar" style="margin:0 0 6px">
+        <span class="hint" data-t="ordHint">买方绿色、卖方红色；进度为已成/委托数量。</span>
+        <span class="grow"></span>
+        <button class="sm bad" id="ord_cancel_all" onclick="ctl('cancel_all')" data-t="cancelAll">全撤</button>
+      </div>
+      <table><thead><tr><th data-t="tag">标签</th><th data-t="name">合约</th><th data-t="side">方向</th>
+        <th data-t="state">状态</th><th data-t="qty">数量</th><th data-t="filled">已成</th>
+        <th data-t="progress">进度</th><th data-t="px">价格</th><th data-t="ts">时间</th></tr></thead>
+        <tbody id="orders"></tbody></table>
+    </div>
+  </section>
+
+  <!-- ================= algorithms ================= -->
+  <section id="p-algo" class="hidden">
+    <div class="card span4">
+      <h2 data-t="basket">篮子单（目标仓）</h2>
+      <form onsubmit="return sendBasket(event)">
+        <div class="legs" id="legs"></div>
+        <button type="submit" data-t="applyBasket">执行篮子</button>
+      </form>
+    </div>
+
+    <div class="card span4">
+      <h2 data-t="twap">TWAP / VWAP 算法单</h2>
+      <form onsubmit="return sendAlgo(event)">
+        <div class="row">
+          <label><span data-t="algoId">算法 ID</span><input id="a_id" type="number" min="0" placeholder="auto"></label>
+          <label><span data-t="name">合约</span><input id="a_name" type="number" min="1" value="1"></label>
+          <label><span data-t="side">方向</span><select id="a_side">
+            <option value="1" data-t="buy">买</option><option value="2" data-t="sell">卖</option></select></label>
+        </div>
+        <div class="row">
+          <label><span data-t="qty">数量</span><input id="a_qty" type="number" min="1" value="4"></label>
+          <label><span data-t="horizonMs">总时长 ms</span><input id="a_h" type="number" min="100" value="8000"></label>
+          <label><span data-t="sliceMs">切片 ms</span><input id="a_s" type="number" min="100" value="1000"></label>
+        </div>
+        <div class="row">
+          <label><span data-t="algoStyle">类型</span><select id="a_style">
+            <option value="twap">TWAP</option><option value="vwap">VWAP</option></select></label>
+          <label><span data-t="algoCurve">量分布</span><input id="a_curve" placeholder="1,2,4,3"></label>
+          <label><span data-t="algoMin">稀疏阈值</span><input id="a_min" type="number" min="0" value="0"></label>
+        </div>
+        <div class="row">
+          <label style="flex-direction:row;align-items:center;gap:6px"><input id="a_t0" type="checkbox" style="width:auto">
+            <span data-t="algoT0">T0 往返</span></label>
+        </div>
+        <div class="row">
+          <button type="submit" data-t="startTwap">启动算法单</button>
+          <button type="button" class="sm" onclick="algoCtl('pause')" data-t="algoPause">暂停</button>
+          <button type="button" class="sm" onclick="algoCtl('resume')" data-t="algoResume">恢复</button>
+          <button type="button" class="sm" onclick="algoCtl('cancel')" data-t="algoCancel">撤销</button>
+          <button type="button" class="sm" onclick="algoCtl('update')" data-t="algoUpdate">改单</button>
+        </div>
+      </form>
+      <div id="a_out" class="hint"></div>
+    </div>
+
+    <div class="card span6">
+      <h2 data-t="condTitle">条件单</h2>
+      <form onsubmit="return sendCond(event)">
+        <div class="row">
+          <label><span data-t="name">合约</span><input id="c_name" type="number" min="1" value="1"></label>
+          <label><span data-t="side">方向</span><select id="c_side">
+            <option value="1" data-t="buy">买</option><option value="2" data-t="sell">卖</option></select></label>
+          <label><span data-t="offset">开平</span><select id="c_off">
+            <option value="0" data-t="offOpen">开仓</option><option value="1" data-t="offClose">平仓</option></select></label>
+        </div>
+        <div class="row">
+          <label><span data-t="qty">数量</span><input id="c_qty" type="number" min="1" value="1"></label>
+          <label><span data-t="condTrig">触发条件</span><select id="c_trig">
+            <option value="0" data-t="trigLastUp">最新 ≥</option><option value="1" data-t="trigLastDn">最新 ≤</option>
+            <option value="2" data-t="trigAskUp">卖一 ≥</option><option value="3" data-t="trigAskDn">卖一 ≤</option>
+            <option value="4" data-t="trigBidUp">买一 ≥</option><option value="5" data-t="trigBidDn">买一 ≤</option></select></label>
+          <label><span data-t="trigPx">触发价</span><input id="c_trigpx" type="number" min="0" step="0.0001" value="0"></label>
+        </div>
+        <div class="row">
+          <label><span data-t="pxZeroTop">价格（0=对手价）</span><input id="c_px" type="number" min="0" step="0.0001" value="0"></label>
+          <label><span data-t="tif">时效</span><select id="c_tif">
+            <option value="2" data-t="tifDay">当日 GFD</option><option value="0" data-t="tifIoc">即时 IOC</option>
+            <option value="1" data-t="tifFok">全成或撤 FOK</option></select></label>
+          <button type="submit" data-t="condAdd">挂条件单</button>
+        </div>
+      </form>
+      <table><thead><tr><th data-t="id">ID</th><th data-t="name">合约</th><th data-t="side">方向</th>
+        <th data-t="qty">数量</th><th data-t="trigPx">触发价</th><th data-t="state">状态</th><th></th></tr></thead>
+        <tbody id="c_body"></tbody></table>
+    </div>
+
+    <div class="card span6">
+      <h2 data-t="chaseTitle">追价单</h2>
+      <form onsubmit="return sendChase(event)">
+        <div class="row">
+          <label><span data-t="name">合约</span><input id="h_name" type="number" min="1" value="1"></label>
+          <label><span data-t="side">方向</span><select id="h_side">
+            <option value="1" data-t="buy">买</option><option value="2" data-t="sell">卖</option></select></label>
+          <label><span data-t="offset">开平</span><select id="h_off">
+            <option value="0" data-t="offOpen">开仓</option><option value="1" data-t="offClose">平仓</option></select></label>
+        </div>
+        <div class="row">
+          <label><span data-t="qty">数量</span><input id="h_qty" type="number" min="1" value="1"></label>
+          <label><span data-t="stepPx">追价步长（0=1跳）</span><input id="h_step" type="number" min="0" step="0.0001" value="0"></label>
+          <label><span data-t="chaseMs">重挂间隔 ms</span><input id="h_interval" type="number" min="50" value="500"></label>
+        </div>
+        <div class="row">
+          <label><span data-t="tif">时效</span><select id="h_tif">
+            <option value="2" data-t="tifDay">当日 GFD</option><option value="0" data-t="tifIoc">即时 IOC</option></select></label>
+          <label style="flex-direction:row;align-items:center;gap:6px"><input id="h_take" type="checkbox" style="width:auto">
+            <span data-t="chaseTake">只吃不追</span></label>
+          <button type="submit" data-t="chaseStart">启动追价</button>
+        </div>
+      </form>
+      <table><thead><tr><th data-t="id">ID</th><th data-t="name">合约</th><th data-t="side">方向</th>
+        <th data-t="qty">数量</th><th data-t="filled">已成</th><th data-t="px">价格</th><th data-t="state">状态</th><th></th></tr></thead>
+        <tbody id="h_body"></tbody></table>
+    </div>
+
+    <div class="card span12">
+      <h2 data-t="netTitle">篮子净额</h2>
+      <form onsubmit="return applyNet(event)">
+        <div class="row">
+          <label><span data-t="netScope">作用域</span><select id="n_scope">
+            <option value="1" data-t="scopeAcctCounter">账户+柜台</option>
+            <option value="2" data-t="scopeAcct">账户</option>
+            <option value="3" data-t="scopeName">标的</option></select></label>
+          <label><span data-t="netLot">整手</span><input id="n_lot" type="number" min="1" value="1"></label>
+          <button type="button" onclick="addNetRow()" data-t="addRow">加一行</button>
+        </div>
+        <table><thead><tr><th data-t="acct">账户</th><th data-t="netCounter">柜台</th>
+          <th data-t="name">合约</th><th data-t="side">方向</th><th data-t="qty">数量</th></tr></thead>
+          <tbody id="net_body"></tbody></table>
+        <div class="row">
+          <button type="button" onclick="previewNet()" data-t="preview">预览</button>
+          <button type="submit" data-t="netApply">净额执行</button>
+        </div>
+      </form>
+      <div id="net_out" class="hint"></div>
+    </div>
+
+    <div class="card span6">
+      <h2 data-t="unlockTitle">解对锁</h2>
+      <form onsubmit="return applyUnlock(event)">
+        <div class="row">
+          <label><span data-t="name">合约</span><input id="u_name" type="number" min="1" value="1"></label>
+          <label><span data-t="unlockLong">多头可平</span><input id="u_long" type="number" min="0" value="0"></label>
+          <label><span data-t="unlockShort">空头可平</span><input id="u_short" type="number" min="0" value="0"></label>
+        </div>
+        <div class="row">
+          <label><span data-t="netLot">整手</span><input id="u_lot" type="number" min="1" value="1"></label>
+          <label><span data-t="unlockClip">单批上限</span><input id="u_clip" type="number" min="0" value="0"></label>
+          <label><span data-t="pxZeroTop">价格（0=对手价）</span><input id="u_px" type="number" min="0" step="0.0001" value="0"></label>
+        </div>
+        <div class="row">
+          <button type="button" onclick="previewUnlock()" data-t="preview">预览</button>
+          <button type="submit" data-t="unlockApply">成对执行</button>
+        </div>
+      </form>
+      <div id="unlock_out" class="hint"></div>
+    </div>
+
+  </section>
+
+  <!-- ================= portfolio ================= -->
+  <section id="p-portfolio" class="hidden">
+    <div class="card span6">
+      <h2 data-t="pairOrderTitle">配对委托</h2>
+      <form onsubmit="return applyPair(event)">
+        <div class="row">
+          <label><span data-t="legAName">腿 A 合约</span><input id="p_an" type="number" min="1" value="1"></label>
+          <label><span data-t="side">方向</span><select id="p_as">
+            <option value="1" data-t="buy">买</option><option value="2" data-t="sell">卖</option></select></label>
+          <label><span data-t="qty">数量</span><input id="p_aq" type="number" min="1" value="1"></label>
+          <label><span data-t="pxZeroTop">价格（0=对手价）</span><input id="p_ap" type="number" min="0" step="0.0001" value="0"></label>
+        </div>
+        <div class="row">
+          <label><span data-t="legBName">腿 B 合约</span><input id="p_bn" type="number" min="1" value="2"></label>
+          <label><span data-t="side">方向</span><select id="p_bs">
+            <option value="2" data-t="sell">卖</option><option value="1" data-t="buy">买</option></select></label>
+          <label><span data-t="qty">数量</span><input id="p_bq" type="number" min="1" value="1"></label>
+          <label><span data-t="pxZeroTop">价格（0=对手价）</span><input id="p_bp" type="number" min="0" step="0.0001" value="0"></label>
+        </div>
+        <div class="row">
+          <label><span data-t="fxPpm">腿 B 汇率 ppm</span><input id="p_fx" type="number" min="0" value="1000000"></label>
+          <button type="button" onclick="previewPair()" data-t="preview">预览</button>
+          <button type="submit" data-t="pairSend">双腿执行</button>
+        </div>
+      </form>
+      <div id="pair_out" class="hint"></div>
+    </div>
+
+    <div class="card span12">
+      <h2 data-t="pkgTitle">配对包</h2>
+      <form onsubmit="return createPkg(event)">
+        <div class="row">
+          <label><span data-t="legAName">腿 A 合约</span><input id="pk_an" type="number" min="1" value="1"></label>
+          <label><span data-t="legBName">腿 B 合约</span><input id="pk_bn" type="number" min="1" value="2"></label>
+          <label><span data-t="pkgQty">腿 A 数量</span><input id="pk_q" type="number" min="1" value="1"></label>
+          <label><span data-t="pkgRatio">B/A 比例 ppm</span><input id="pk_ratio" type="number" min="1" value="1000000"></label>
+          <label><span data-t="fxPpm">腿 B 汇率 ppm</span><input id="pk_fx" type="number" min="1" value="1000000"></label>
+          <label><span data-t="pkgNote">备注</span><input id="pk_note" type="text" maxlength="23"></label>
+          <button type="submit" data-t="pkgCreate">建包</button>
+        </div>
+      </form>
+      <table><thead><tr><th data-t="pkgNo">编号</th><th data-t="pkgState">状态</th><th data-t="name">合约</th>
+        <th data-t="pkgTarget">目标 A/B</th><th data-t="pkgFilled">已成 A/B</th><th data-t="pkgRemain">余量 A/B</th>
+        <th data-t="pkgNote">备注</th><th data-t="gwAction">操作</th></tr></thead>
+        <tbody id="pkg_rows"></tbody></table>
+    </div>
+
+    <div class="card span12">
+      <h2 data-t="fileOrder">文件单导入</h2>
+      <form onsubmit="return applyImport(event)">
+        <div class="row">
+          <label><span data-t="chooseFile">选择文件</span><input id="f_file" type="file" accept=".csv,.txt,.json" onchange="loadOrderFile(event)"></label>
+          <button type="button" onclick="previewImport(event)" data-t="parsePreview">解析预览</button>
+          <button type="submit" data-t="importSend">批量下单</button>
+        </div>
+        <textarea id="f_text" rows="5" style="width:100%" placeholder="name,side,qty,px&#10;1,buy,1,3500.5&#10;2,sell,2,3490"></textarea>
+      </form>
+      <div id="f_out" class="hint"></div>
+    </div>
+
+  </section>
+
+  <!-- ================= product workspace ================= -->
+  <section id="p-product" class="hidden">
+    <div class="card span12">
+      <div class="toolbar" style="margin:0">
+        <h2 style="margin:0"><span id="pr_title">品种交易</span> <span class="hint" data-t="productHint">同一套直通单与风控，按品种类别过滤。</span></h2>
+        <span id="pr_meta" class="hint"></span>
+        <label style="width:170px;flex-direction:row;align-items:center;gap:6px">
+          <span data-t="category">类别</span>
+          <select id="pr_class" onchange="selectProductClass(this.value)">
+            <option value="" data-t="classAll">全部</option>
+            <option value="future" data-t="tabFuture">期货</option>
+            <option value="astock" data-t="tabStock">股票</option>
+            <option value="hkstock" data-t="tabHk">港股</option>
+            <option value="option" data-t="tabOption">期权</option>
+            <option value="etf" data-t="tabEtf">ETF</option>
+            <option value="bond" data-t="tabBond">债券</option>
+            <option value="usstock" data-t="tabUs">美股</option>
+          </select>
+        </label>
+        <span class="grow"></span>
+        <button class="sm" onclick="gotoProductChart()" data-t="openChart">打开图表</button>
+      </div>
+    </div>
+
+    <div class="card span5">
+      <h2><span data-t="classQuotes">品种行情</span> <span class="hint" id="pr_qmeta"></span></h2>
+      <div class="wl-wrap" style="max-height:300px">
+        <table class="wl"><thead><tr>
+          <th data-t="symbol">合约</th><th data-t="last">最新</th><th data-t="changePpm">涨跌</th>
+          <th data-t="dtBid">bid</th><th data-t="dtAsk">ask</th><th data-t="posAvail">可平</th>
+        </tr></thead><tbody id="pr_rows"></tbody></table>
+      </div>
+      <div class="stats" id="pr_stats" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card span3">
+      <h2 data-t="directOrder">直通单</h2>
+      <form onsubmit="return sendProductOrder(event)">
+        <label><span data-t="name">合约</span><select id="pr_name" onchange="selectProductInstrument(this.value)"></select></label>
+        <div class="row">
+          <label><span data-t="side">方向</span><select id="pr_side" onchange="prEstTicket()">
+            <option value="1" data-t="buy">买入</option><option value="2" data-t="sell">卖出</option></select></label>
+          <label><span data-t="offset">开平</span><select id="pr_off">
+            <option value="0" data-t="offOpen">开仓</option><option value="1" data-t="offClose">平仓</option>
+            <option value="2" data-t="offCloseToday">平今</option><option value="3" data-t="offCloseYday">平昨</option></select></label>
+        </div>
+        <div class="row">
+          <label><span data-t="pxMode">价格类型</span><select id="pr_pxmode">
+            <option value="0" data-t="pxLimit">限价</option><option value="1" data-t="pxMarket">市价</option>
+            <option value="2" data-t="pxOpp">对手价</option><option value="3" data-t="pxOwn">己方价</option></select></label>
+          <label><span data-t="tif">时效</span><select id="pr_tif">
+            <option value="0" data-t="tifIoc">即时 IOC</option><option value="1" data-t="tifFok">全成或撤 FOK</option>
+            <option value="2" data-t="tifDay">当日 GFD</option></select></label>
+        </div>
+        <label id="pr_hedge_row"><span data-t="hedge">投保</span><select id="pr_hedge">
+          <option value="0" data-t="hedgeSpec">投机</option><option value="1" data-t="hedgeArb">套利</option>
+          <option value="2" data-t="hedgeHedge">套保</option><option value="3" data-t="hedgeCovered">备兑</option></select></label>
+        <label><span data-t="fundAcct">资金账号</span><select id="pr_acct" onchange="savePrAcct()"></select></label>
+        <div class="row">
+          <label style="flex:1"><span data-t="qty">数量</span>
+            <span class="spin"><button type="button" class="sm" onclick="prBumpQty(-1)">−</button>
+            <input id="pr_qty" type="number" min="1" required value="1" oninput="prEstTicket()">
+            <button type="button" class="sm" onclick="prBumpQty(1)">+</button></span></label>
+          <label><span data-t="pxZeroTop">价格（0=对手价）</span><input id="pr_px" type="number" min="0" step="0.0001" value="0" oninput="prEstTicket()"></label>
+        </div>
+        <div class="quick">
+          <button type="button" onclick="prQuickPrice('opp')" data-t="pxOpp">对手</button>
+          <button type="button" onclick="prQuickPrice('bid')" data-t="bid1">买一</button>
+          <button type="button" onclick="prQuickPrice('ask')" data-t="ask1">卖一</button>
+          <button type="button" onclick="prQuickPrice('last')" data-t="last">最新</button>
+          <button type="button" onclick="prQuickPrice('upper')" data-t="upper">涨停</button>
+          <button type="button" onclick="prQuickPrice('lower')" data-t="lower">跌停</button>
+        </div>
+        <div class="quick">
+          <button type="button" onclick="prSetQty(1)">1</button>
+          <button type="button" onclick="prSetQty(10)">10</button>
+          <button type="button" onclick="prSetQty(100)">100</button>
+          <button type="button" onclick="prSetQty(-1)" data-t="allFlat">全平</button>
+          <span class="hint-inline" id="pr_est"></span>
+        </div>
+        <button type="submit" data-t="sendBtn">下单</button>
+      </form>
+    </div>
+
+    <div class="card span4">
+      <h2><span data-t="instrumentInfo">品种参数</span></h2>
+      <div id="pr_info"></div>
+      <div class="sub"><span data-t="quoteDetail">盘口</span>
+        <button class="sm" id="pr_3d_btn" data-t="depthChart" onclick="toggleBook3D()">深度图</button></div>
+      <canvas id="pr_book3d" class="book3d hidden"></canvas>
+      <div id="pr_book" class="depth"></div>
+    </div>
+
+    <div class="card span6">
+      <h2><span data-t="positions">持仓</span> <span class="hint" id="pr_posmeta"></span></h2>
+      <table><thead><tr><th data-t="name">合约</th><th data-t="acct">账号</th><th data-t="today">今仓</th>
+        <th data-t="yday">昨仓</th><th data-t="avgPx">均价</th><th data-t="unrealized">未实现</th>
+        <th data-t="gwAction">操作</th></tr></thead><tbody id="pr_pos"></tbody><tfoot id="pr_pos_foot"></tfoot></table>
+    </div>
+
+    <div class="card span6">
+      <h2><span data-t="recentOrders">最近订单</span> <span class="hint" id="pr_ordmeta"></span></h2>
+      <table><thead><tr><th data-t="tag">标签</th><th data-t="name">合约</th><th data-t="side">方向</th>
+        <th data-t="state">状态</th><th data-t="qty">数量</th><th data-t="filled">已成</th>
+        <th data-t="progress">进度</th><th data-t="px">价格</th></tr></thead><tbody id="pr_orders"></tbody></table>
+    </div>
+  </section>
+
+  <!-- ================= credit ================= -->
+  <section id="p-credit" class="hidden">
+    <div class="card span12">
+      <div class="toolbar" style="margin:0">
+        <h2 style="margin:0" data-t="creditTitle">两融 / 信用</h2>
+        <label style="width:260px"><span data-t="fundAcct">资金账号</span><select id="cr_acct" onchange="renderCreditTicket()"></select></label>
+        <span id="cr_meta" class="hint"></span>
+        <span class="grow"></span>
+        <button class="sm" onclick="loadCreditPage()" data-t="refresh">刷新</button>
+      </div>
+      <div class="kpis" id="cr_kpis" style="margin-top:8px"></div>
+    </div>
+
+    <div class="card span8">
+      <h2><span data-t="creditQuota">信用额度</span></h2>
+      <div id="cr_cards"></div>
+      <p class="hint" data-t="creditManual">额度来自柜台适配器；未接入时可由风控页人工录入 credit.conf。</p>
+    </div>
+
+    <div class="card span4">
+      <h2 data-t="creditTicket">信用委托</h2>
+      <form onsubmit="return sendCreditOrder(event)">
+        <label><span data-t="biz">业务</span><select id="cr_biz" onchange="renderCreditTicket()">
+          <option value="1" data-t="bizMarginBuy">融资买入</option>
+          <option value="2" data-t="bizShortSell">融券卖出</option>
+          <option value="3" data-t="bizCover">买券还券</option>
+          <option value="4" data-t="bizRepay">卖券还款</option>
+          <option value="5" data-t="bizSubscribe">申购</option>
+          <option value="6" data-t="bizRedeem">赎回</option></select></label>
+        <label><span data-t="name">合约</span><select id="cr_name"></select></label>
+        <div class="row">
+          <label><span data-t="side">方向</span><input id="cr_side" readonly></label>
+          <label><span data-t="qty">数量</span><input id="cr_qty" type="number" min="1" value="100"></label>
+        </div>
+        <label><span data-t="pxZeroTop">价格（0=对手价）</span><input id="cr_px" type="number" min="0" step="0.0001" value="0"></label>
+        <div class="hint" id="cr_hint" data-t="creditHint">融资买入/买券还券/申购为买入，其余为卖出；业务经风控与柜台校验。</div>
+        <button type="submit" data-t="sendBtn">下单</button>
+      </form>
+    </div>
+  </section>
+
+<!-- ================= risk ================= -->
+  <section id="p-risk" class="hidden">
+    <div id="alarm_banner" class="card span12 alarm hidden"></div>
+    <div class="card span12" id="ctl_card">
+      <h2 data-t="control">控制</h2>
+      <div class="row">
+        <button onclick="ctl('pause')" data-t="pause">暂停</button>
+        <button onclick="ctl('resume')" data-t="resume">恢复</button>
+        <button class="bad" onclick="ctl('halt')" data-t="halt">熔断</button>
+        <button onclick="ctl('resume_risk')" data-t="resumeRisk">解除熔断</button>
+        <button onclick="ctl('cancel_all')" data-t="cancelAll">全撤</button>
+        <button onclick="ctl('reload')" data-t="reload">重载配置</button>
+        <button class="bad" id="btn_stop" onclick="ctl('stop')" data-t="stop">停止</button>
+        <span class="grow"></span>
+        <span id="r_note" class="hint"></span>
+      </div>
+    </div>
+
+    <div class="kpis" id="risk_kpis">
+      <div class="kpi"><div class="l" data-t="equity">权益</div><div class="v" id="k_equity">-</div></div>
+      <div class="kpi"><div class="l" data-t="netQty">净仓</div><div class="v" id="k_net">-</div></div>
+      <div class="kpi"><div class="l" data-t="realized">已实现</div><div class="v" id="k_real">-</div></div>
+      <div class="kpi"><div class="l" data-t="unrealized">未实现</div><div class="v" id="k_unreal">-</div></div>
+      <div class="kpi"><div class="l" data-t="drawdown">回撤</div><div class="v" id="k_dd">-</div></div>
+      <div class="kpi"><div class="l" data-t="turnover">成交额</div><div class="v" id="k_turn">-</div></div>
+      <div class="kpi"><div class="l" data-t="fillsRej">成交 / 拒单</div><div class="v" id="k_fill">-</div></div>
+      <div class="kpi"><div class="l" data-t="orders1s">1 秒下单</div><div class="v" id="k_rate">-</div></div>
+      <div class="kpi"><div class="l" data-t="rejectPpm">拒单率 ppm</div><div class="v" id="k_rej">-</div></div>
+      <div class="kpi"><div class="l" data-t="quotes">行情数</div><div class="v" id="k_quotes">-</div></div>
+      <div class="kpi"><div class="l" data-t="peak">峰值</div><div class="v" id="k_peak">-</div></div>
+      <div class="kpi"><div class="l" data-t="fees">手续费</div><div class="v" id="k_fees">-</div></div>
+    </div>
+
+    <div class="card span12">
+      <h2 data-t="equityCurve">权益曲线</h2>
+      <canvas id="r_curve" class="chart" style="height:120px"></canvas>
+    </div>
+
+    <div class="card span8">
+      <h2 data-t="positions">持仓</h2>
+      <table><thead><tr><th data-t="name">合约</th><th data-t="acct">账号</th><th data-t="today">今仓</th><th data-t="yday">昨仓</th>
+        <th data-t="avgPx">均价</th><th data-t="realized">已实现</th><th data-t="unrealized">未实现</th>
+        <th data-t="gwAction">操作</th></tr></thead>
+        <tbody id="pos"></tbody><tfoot id="pos_foot"></tfoot></table>
+    </div>
+
+    <div class="card span4">
+      <h2 data-t="risk">风险</h2>
+      <table><tbody id="risk"></tbody></table>
+    </div>
+
+    <div class="card span12">
+      <h2 data-t="preTitle">下单规则</h2>
+      <div id="pre_rules" class="hint">-</div>
+    </div>
+
+    <div class="card span12">
+      <h2 data-t="rmsTitle">风控限额</h2>
+      <div class="hint" data-t="rmsHint">进程内 Rms 逐笔闸门：手工单与策略子单共用；halted 拒绝全部委托，precheck 表示额外的盘前守卫已接入。</div>
+      <table><thead><tr>
+        <th data-t="rmsQty">单笔数量</th><th data-t="rmsNotional">单笔金额</th><th data-t="rmsLong">多头上限</th>
+        <th data-t="rmsShort">空头上限</th><th data-t="rmsDaily">日内金额</th><th data-t="rmsRate">每秒委托</th>
+        <th data-t="rmsLive">在途委托</th><th data-t="rmsBand">价格带 ppm</th><th data-t="rmsTick">最小变动</th>
+        <th data-t="rmsLot">最小手数</th><th data-t="rmsHalted">熔断</th><th data-t="rmsPrecheck">前置校验</th>
+      </tr></thead><tbody id="rms_rows"></tbody></table>
+      <form id="rms_form" onsubmit="return setRiskLimits(event)" style="margin-top:8px">
+        <div class="row">
+          <label><span data-t="rmsQty">单笔数量</span><input id="rl_qty" type="number" min="0" value="0"></label>
+          <label><span data-t="rmsNotional">单笔金额</span><input id="rl_notional" type="number" min="0" value="0"></label>
+          <label><span data-t="rmsLong">多头上限</span><input id="rl_long" type="number" min="0" value="0"></label>
+          <label><span data-t="rmsShort">空头上限</span><input id="rl_short" type="number" min="0" value="0"></label>
+          <label><span data-t="rmsDaily">日内金额</span><input id="rl_daily" type="number" min="0" value="0"></label>
+        </div>
+        <div class="row">
+          <label><span data-t="rmsRate">每秒委托</span><input id="rl_rate" type="number" min="0" value="0"></label>
+          <label><span data-t="rmsLive">在途委托</span><input id="rl_live" type="number" min="0" value="0"></label>
+          <label><span data-t="rmsBand">价格带 ppm</span><input id="rl_band" type="number" min="0" value="0"></label>
+          <label><span data-t="rmsTick">最小变动</span><input id="rl_tick" type="number" min="0" value="0"></label>
+          <label><span data-t="rmsLot">最小手数</span><input id="rl_lot" type="number" min="0" value="0"></label>
+          <button type="submit" data-t="rmsSet">应用限额</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card span12">
+      <h2 data-t="creditTitle">信用额度</h2>
+      <div class="hint" data-t="creditHint">柜台额度接口未接入时由风控或运营手工录入；接入后由适配器写入。</div>
+      <table><thead><tr><th data-t="acct">账号</th><th data-t="creditSource">来源</th>
+        <th data-t="creditAsset">总资产</th><th data-t="creditDebt">总负债</th><th data-t="creditFundDebt">融资负债</th>
+        <th data-t="creditStockDebt">融券负债</th><th data-t="creditAssure">担保比例 ppm</th>
+        <th data-t="creditFinance">融资额度</th><th data-t="creditFinanceLeft">融资可用</th>
+        <th data-t="creditShortQuota">融券额度</th><th data-t="creditShortLeft">融券可用</th>
+        <th data-t="creditLongQty">多头持仓</th><th data-t="creditShortQty">空头持仓</th>
+        <th data-t="creditSpecialShort">专项空头</th></tr></thead>
+        <tbody id="credit_rows"></tbody></table>
+      <form onsubmit="return setCredit(event)">
+        <div class="row">
+          <label><span data-t="creditAcct">资金账号</span><select id="cr_acct"></select></label>
+          <label><span data-t="creditAsset">总资产</span><input id="cr_asset" type="number" min="0" value="0"></label>
+          <label><span data-t="creditDebt">总负债</span><input id="cr_debt" type="number" min="0" value="0"></label>
+          <label><span data-t="creditFundDebt">融资负债</span><input id="cr_fund" type="number" min="0" value="0"></label>
+          <label><span data-t="creditStockDebt">融券负债</span><input id="cr_stock" type="number" min="0" value="0"></label>
+        </div>
+        <div class="row">
+          <label><span data-t="creditFinance">融资额度</span><input id="cr_fin" type="number" min="0" value="0"></label>
+          <label><span data-t="creditShortQuota">融券额度</span><input id="cr_short" type="number" min="0" value="0"></label>
+          <label><span data-t="creditAssure">担保比例 ppm</span><input id="cr_assure" type="number" min="0" value="0"></label>
+          <button type="submit" data-t="creditSet">录入额度</button>
+          <button type="button" onclick="clearCredit()" data-t="creditClear">清除</button>
+        </div>
+      </form>
+    </div>
+
+    <div class="card span12">
+      <h2 data-t="alarmTitle">最近告警</h2>
+      <table><thead><tr><th data-t="ts">时间</th><th data-t="sev">级别</th><th data-t="kind">类型</th>
+        <th data-t="env">环境</th><th data-t="content">内容</th></tr></thead>
+        <tbody id="alarms"></tbody></table>
+    </div>
+  </section>
+
+  <!-- ================= ops ================= -->
+  <section id="p-ops" class="hidden">
+    <div class="card span12">
+      <div id="gw_summary" class="hint">-</div>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><div class="l" data-t="cpuMem">CPU / 内存</div><div class="v" id="o_cpu">-</div></div>
+      <div class="kpi"><div class="l" data-t="loadThreads">负载 / 线程</div><div class="v" id="o_load">-</div></div>
+      <div class="kpi"><div class="l" data-t="uptime">运行</div><div class="v" id="o_up">-</div></div>
+      <div class="kpi"><div class="l" data-t="cfg">配置版本</div><div class="v" id="o_ver">-</div></div>
+      <div class="kpi"><div class="l" data-t="mdTd">MD / TD</div><div class="v" id="o_mdtd">-</div></div>
+      <div class="kpi"><div class="l" data-t="gwRunning">网关运行</div><div class="v" id="o_gw">-</div></div>
+    </div>
+
+    <div class="card span12">
+      <h2 data-t="hostHealth">主机健康</h2>
+      <div class="kpis">
+        <div class="kpi"><div class="l" data-t="healthLevel">状态</div><div class="v" id="h_level">-</div></div>
+        <div class="kpi"><div class="l" data-t="healthBits">告警位</div><div class="v" id="h_bits">-</div></div>
+        <div class="kpi"><div class="l" data-t="healthFds">文件描述符</div><div class="v" id="h_fds">-</div></div>
+        <div class="kpi"><div class="l" data-t="healthDisk">磁盘使用</div><div class="v" id="h_disk">-</div></div>
+        <div class="kpi"><div class="l" data-t="healthNet">网络 收 / 发</div><div class="v" id="h_net">-</div></div>
+        <div class="kpi"><div class="l" data-t="healthBeat">心跳延迟</div><div class="v" id="h_beat">-</div></div>
+        <div class="kpi"><div class="l" data-t="healthUptime">主机运行</div><div class="v" id="h_up">-</div></div>
+      </div>
+    </div>
+
+    <div class="card span12">
+      <h2 data-t="gateways">网关</h2>
+      <table><thead><tr><th data-t="gwId">标识</th><th data-t="gwKind">类型</th><th data-t="gwAdapter">适配器</th>
+        <th data-t="gwAcct">账户</th><th data-t="env">环境</th><th data-t="gwState">状态</th><th data-t="gwAuto">自启</th>
+        <th data-t="gwSince">持续时间</th><th data-t="gwAction">操作</th></tr></thead>
+        <tbody id="gws"></tbody></table>
+    </div>
+
+    <div class="card span12">
+      <h2>行情解码 / 订单簿 / 逐笔</h2>
+      <div class="kpis">
+        <div class="kpi"><div class="l">解码帧</div><div class="v" id="ct_decoded">-</div></div>
+        <div class="kpi"><div class="l">解码错误</div><div class="v" id="ct_err">-</div></div>
+        <div class="kpi"><div class="l">品种簿</div><div class="v" id="ct_books">-</div></div>
+        <div class="kpi"><div class="l">整簿重建</div><div class="v" id="ct_rebuild">-</div></div>
+        <div class="kpi"><div class="l">陈旧拒帧</div><div class="v" id="ct_stale">-</div></div>
+        <div class="kpi"><div class="l">交叉簿</div><div class="v" id="ct_cross">-</div></div>
+        <div class="kpi"><div class="l">逐笔</div><div class="v" id="ct_prints">-</div></div>
+        <div class="kpi"><div class="l">订阅者</div><div class="v" id="ct_fans">-</div></div>
+      </div>
+      <div class="row" style="align-items:flex-start;gap:16px">
+        <div style="flex:1">
+          <div class="sub">五档</div>
+          <table><thead><tr><th>合约</th><th>买一</th><th>卖一</th><th>档数</th><th>不平衡 ppm</th>
+            <th>更新</th><th>重建</th><th>交叉</th></tr></thead>
+            <tbody id="ct_book_rows"></tbody></table>
+        </div>
+        <div style="flex:1">
+          <div class="sub">逐笔（新→旧）</div>
+          <table><thead><tr><th>合约</th><th>价格</th><th>数量</th><th>方向</th><th>交易所时间</th></tr></thead>
+            <tbody id="ct_print_rows"></tbody></table>
+        </div>
+      </div>
+    </div>
+
+    <div class="card span12">
+      <h2>逐跳延迟</h2>
+      <div class="toolbar" style="margin:0">
+        <span class="hint">md 为行情线程：收包→解码→建簿→分发；ops 为控制台 beat 循环。</span>
+        <span class="grow"></span>
+        <span id="hop_scale" class="pill">-</span>
+      </div>
+      <table><thead><tr><th>组</th><th>跳</th><th>样本</th><th>min ns</th><th>p50 ns</th><th>p99 ns</th>
+        <th>max ns</th><th>超预算</th></tr></thead>
+        <tbody id="hop_rows"></tbody></table>
+    </div>
+
+    <div class="card span12">
+      <h2>性能基线与火焰</h2>
+      <div class="toolbar" style="margin:0">
+        <label><span>容差 ppm</span><input id="pf_tol" type="number" min="0" value="200000"></label>
+        <button onclick="loadBaseline(1)" data-t="refresh">刷新</button>
+        <button onclick="captureBaseline()">采集为基线</button>
+        <button onclick="loadFlame()">火焰数据</button>
+        <span class="grow"></span>
+        <span id="pf_meta" class="pill">-</span>
+      </div>
+      <table><thead><tr><th>指标</th><th>基线 p99</th><th>当前 p99</th><th>变化 ppm</th><th>结论</th></tr></thead>
+        <tbody id="pf_rows"></tbody></table>
+      <pre id="pf_folded" class="hint" style="white-space:pre-wrap;margin:8px 0 0"></pre>
+    </div>
+
+    <div class="card span12">
+      <h2>席位与通道</h2>
+      <div class="toolbar" style="margin:0">
+        <label><span>席位 ID</span><input id="seat_id" type="number" min="1" value="1"></label>
+        <button onclick="seatAction('start')">启用</button>
+        <button onclick="seatAction('stop')">停用</button>
+        <button onclick="seatAction('fault')">模拟故障</button>
+        <span class="grow"></span>
+        <span id="seat_meta" class="pill">-</span>
+      </div>
+      <table><thead><tr><th>ID</th><th>席位</th><th>经纪商</th><th>交易所</th><th>通道</th>
+        <th>状态</th><th>启用</th><th>报单</th><th>拒单</th><th>重连</th><th>窗口单量</th></tr></thead>
+        <tbody id="seat_rows"></tbody></table>
+    </div>
+
+    <div class="card span12">
+      <h2>日志检索</h2>
+      <div class="toolbar" style="margin:0">
+        <label><span>关键词</span><input id="lg_q" placeholder="子串，大小写不敏感"></label>
+        <label><span>级别</span><select id="lg_level">
+          <option value="">全部</option><option value="info">info</option><option value="warn">warn</option>
+          <option value="error">error</option></select></label>
+        <label><span>类别</span><select id="lg_kind">
+          <option value="">全部</option><option value="order">order</option><option value="risk">risk</option>
+          <option value="ops">ops</option><option value="market">market</option><option value="perf">perf</option></select></label>
+        <button onclick="searchLogs()">检索</button>
+        <span class="grow"></span>
+        <span id="lg_meta" class="pill">-</span>
+      </div>
+      <table><thead><tr><th>序号</th><th>时间</th><th>级别</th><th>类别</th><th>内容</th></tr></thead>
+        <tbody id="lg_rows"></tbody></table>
+    </div>
+
+    <div class="card span6">
+      <h2>灰度发布</h2>
+      <div class="kpis">
+        <div class="kpi"><div class="l">状态</div><div class="v" id="cn_state">-</div></div>
+        <div class="kpi"><div class="l">准入</div><div class="v" id="cn_gate">-</div></div>
+        <div class="kpi"><div class="l">分流</div><div class="v" id="cn_routed">-</div></div>
+        <div class="kpi"><div class="l">拒单率 ppm</div><div class="v" id="cn_rej">-</div></div>
+      </div>
+      <div class="row">
+        <label><span>比例 ppm</span><input id="cn_pct" type="number" min="0" max="1000000" value="100000"></label>
+        <label><span>最小样本</span><input id="cn_min" type="number" min="1" value="100"></label>
+        <label><span>拒单上限 ppm</span><input id="cn_rejmax" type="number" min="0" value="50000"></label>
+      </div>
+      <div class="row">
+        <button onclick="canaryAction('plan')">下发计划</button>
+        <button onclick="canaryAction('promote')">全量</button>
+        <button onclick="canaryAction('rollback')">回滚</button>
+      </div>
+    </div>
+
+    <div class="card span6">
+      <h2>行情回放</h2>
+      <div class="kpis">
+        <div class="kpi"><div class="l">状态</div><div class="v" id="rp_state">-</div></div>
+        <div class="kpi"><div class="l">游标</div><div class="v" id="rp_cursor">-</div></div>
+        <div class="kpi"><div class="l">进度</div><div class="v" id="rp_prog">-</div></div>
+        <div class="kpi"><div class="l">倍速 ppm</div><div class="v" id="rp_speed">-</div></div>
+      </div>
+      <div class="row">
+        <label><span>倍速 ppm</span><input id="rp_sp" type="number" min="1" value="1000000"></label>
+        <label><span>跳帧 us</span><input id="rp_dt" type="number" min="1" value="1000000"></label>
+      </div>
+      <div class="row">
+        <button onclick="replayAction('load')">载入</button>
+        <button onclick="replayAction('play')">播放</button>
+        <button onclick="replayAction('pause')">暂停</button>
+        <button onclick="replayAction('step')">单步</button>
+        <button onclick="replayAction('stop')">停止</button>
+      </div>
+    </div>
+
+    <div class="card span12">
+      <h2 data-t="events">事件</h2>
+      <table><thead><tr><th data-t="seq">序号</th><th data-t="kind">类型</th>
+        <th data-t="result">结果</th><th data-t="ts">时间</th></tr></thead>
+        <tbody id="events"></tbody></table>
+    </div>
+  </section>
+
+  <!-- ================= clearing ================= -->
+  <section id="p-clear" class="hidden">
+    <div class="card span12">
+      <div class="toolbar" style="margin:0">
+        <button onclick="runClearing()" data-t="runClearing">运行清算快照</button>
+        <button onclick="settleClearing()" data-t="settleClearing">日终结算</button>
+        <span class="grow"></span>
+        <span id="clr_note" class="hint"></span>
+      </div>
+    </div>
+    <div class="card span12">
+      <h2><span data-t="clearPipe">日终流水线</span> <span class="hint" id="pipe_note"></span></h2>
+      <div class="toolbar" style="margin:0 0 8px">
+        <button onclick="runClearPipeline()" data-t="clearPipeRun">运行日终流水线</button>
+        <span class="hint" data-t="clearPipeHint">导入 → 清算 → 估值 → 核对 → 报表；核对为清算持仓对交易系统持仓。</span>
+      </div>
+      <div id="clear_pipe"></div>
+    </div>
+    <div class="card span12">
+      <div class="sub" data-t="cashAction">出入金</div>
+      <form onsubmit="return submitCash(event)">
+        <div class="row">
+          <label><span data-t="acct">账号</span><select id="c_acct"></select></label>
+          <label><span data-t="kind">类型</span><select id="c_kind">
+            <option value="deposit" data-t="dep">入金</option>
+            <option value="withdraw" data-t="wd">出金</option></select></label>
+          <label><span data-t="amount">金额</span><input id="c_amount" type="number" min="1" step="1" value="10000"></label>
+          <label><span data-t="clearCcy">币种</span><input id="c_ccy" size="6" value="CNY"></label>
+        </div>
+        <button type="submit" data-t="clearApply">提交出入金</button>
+      </form>
+    </div>
+    <div class="card span12">
+      <div class="sub" data-t="corpAction">公司行为</div>
+      <form onsubmit="return submitCorp(event)">
+        <div class="row">
+          <label><span data-t="acct">账号</span><select id="k_acct"></select></label>
+          <label><span data-t="name">合约</span><input id="k_name" type="number" min="1" step="1"></label>
+          <label><span data-t="eventId">事件号</span><input id="k_event" type="number" min="1" step="1" value="1"></label>
+          <label><span data-t="corpKind">类型</span><select id="k_kind">
+            <option value="1" data-t="corpCash">现金分红</option>
+            <option value="2" data-t="corpStock">送股转增</option>
+            <option value="3" data-t="corpSplit">拆股并股</option></select></label>
+          <label><span data-t="per10Cash">每 10 股现金</span><input id="k_cash" type="number" min="0" step="1" value="0"></label>
+          <label><span data-t="per10Stock">每 10 股送股</span><input id="k_stock" type="number" min="0" step="1" value="0"></label>
+          <label><span data-t="splitNum">拆分分子</span><input id="k_num" type="number" min="1" step="1" value="1"></label>
+          <label><span data-t="splitDen">拆分分母</span><input id="k_den" type="number" min="1" step="1" value="1"></label>
+          <label><span data-t="taxPpm">税率 ppm</span><input id="k_tax" type="number" min="0" step="1" value="100000"></label>
+        </div>
+        <button type="submit" data-t="corpApply">提交公司行为</button>
+      </form>
+    </div>
+    <div class="card span6">
+      <div class="sub" data-t="feeAction">费用与利息计提</div>
+      <form onsubmit="return submitExpense(event)">
+        <div class="row">
+          <label><span data-t="acct">账号</span><select id="e_acct"></select></label>
+          <label><span data-t="feeKind">科目</span><select id="e_kind">
+            <option value="mgmt" data-t="mgmtFee">管理费</option>
+            <option value="custody" data-t="custodyFee">托管费</option>
+            <option value="sales" data-t="salesFee">销售服务费</option>
+            <option value="other" data-t="otherFee">其他费用</option>
+            <option value="interest" data-t="finInterest">融资利息</option></select></label>
+          <label><span data-t="amount">金额</span><input id="e_amount" type="number" step="1" value="0"></label>
+        </div>
+        <button type="submit" data-t="feeApply">计提</button>
+      </form>
+    </div>
+    <div class="card span6">
+      <div class="sub" data-t="shareAction">份额申赎</div>
+      <form onsubmit="return submitShares(event)">
+        <div class="row">
+          <label><span data-t="acct">账号</span><select id="s_acct"></select></label>
+          <label><span data-t="shareKind">方向</span><select id="s_kind">
+            <option value="subscribe" data-t="subscribe">申购</option>
+            <option value="redeem" data-t="redeem">赎回</option></select></label>
+          <label><span data-t="shares">份额</span><input id="s_shares" type="number" min="1" step="1" value="1000"></label>
+        </div>
+        <button type="submit" data-t="shareApply">提交申赎</button>
+      </form>
+    </div>
+    <div class="card span12">
+      <div class="sub" data-t="reconAction">托管方对账单核对</div>
+      <form onsubmit="return submitRecon(event)">
+        <div class="row">
+          <label><span data-t="acct">账号</span><select id="r_acct"></select></label>
+          <label><span data-t="stmtA">对账单 A</span><input id="r_a" size="28" placeholder="run/statement-a.csv"></label>
+          <label><span data-t="stmtB">对账单 B</span><input id="r_b" size="28" placeholder="run/statement-b.csv"></label>
+          <label><span data-t="qtyTol">数量容差</span><input id="r_qtol" type="number" min="0" step="1" value="0"></label>
+          <label><span data-t="moneyTol">金额容差</span><input id="r_mtol" type="number" min="0" step="1" value="0"></label>
+        </div>
+        <button type="submit" data-t="reconRun">开始核对</button>
+      </form>
+      <div id="recon_result"></div>
+    </div>
+    <div id="clear_cards" class="span12"></div>
+    <div class="card span12">
+      <div class="sub" data-t="clearBlotter">成交流水</div>
+      <table><thead><tr><th data-t="ts">时间</th><th data-t="acct">账号</th><th data-t="name">合约</th>
+        <th data-t="side">方向</th><th data-t="qty">数量</th><th data-t="px">价格</th><th data-t="fees">手续费</th>
+        <th data-t="realized">已实现</th></tr></thead><tbody id="clear_trades"></tbody></table>
+    </div>
+  </section>
+
+  <!-- ================= account ================= -->
+  <section id="p-account" class="hidden">
+    <div class="card span12">
+      <h2><span data-t="ledgerTitle">柜台账本</span> <span class="hint" id="ledger_meta"></span></h2>
+      <div class="sub" data-t="ledgerAssets">资金</div>
+      <table><thead><tr><th data-t="acct">账号</th><th data-t="tier">层级</th>
+        <th data-t="equity">权益</th><th data-t="available">可用</th><th data-t="margin">保证金</th>
+        <th data-t="frozen">冻结</th><th data-t="creditAmount">信用</th>
+        <th data-t="realized">已实现</th><th data-t="unrealized">未实现</th><th data-t="fees">手续费</th>
+      </tr></thead><tbody id="ledger_assets"></tbody></table>
+      <div class="sub" data-t="ledgerPositions">持仓</div>
+      <table><thead><tr><th data-t="acct">账号</th><th data-t="name">合约</th><th data-t="side">方向</th>
+        <th data-t="total">总量</th><th data-t="today">今仓</th><th data-t="yday">昨仓</th>
+        <th data-t="sellable">可平</th><th data-t="avgPx">均价</th><th data-t="lastPx">最新价</th>
+        <th data-t="margin">保证金</th><th data-t="unrealized">未实现</th><th data-t="realized">已实现</th>
+        <th data-t="fees">手续费</th></tr></thead><tbody id="ledger_positions"></tbody></table>
+    </div>
+    <div class="card span12">
+      <h2 data-t="users">账号</h2>
+      <table><thead><tr><th data-t="user">账号</th><th data-t="role">角色</th><th data-t="enabled">启用</th>
+        <th data-t="gwAction">操作</th></tr></thead>
+      <tbody id="users"></tbody></table>
+    </div>
+    <div class="card span6">
+      <h2 data-t="addUser">新增账号</h2>
+      <form onsubmit="return addUser(event)">
+        <div class="row">
+          <label><span data-t="user">账号</span><input id="u_name" autocomplete="off"></label>
+          <label><span data-t="password">密码</span><input id="u_pass" type="password" autocomplete="new-password"></label>
+          <label><span data-t="role">角色</span><select id="u_role">
+            <option value="viewer">viewer</option><option value="trader">trader</option>
+            <option value="risk">risk</option><option value="ops">ops</option>
+            <option value="admin">admin</option></select></label>
+        </div>
+        <button type="submit" data-t="addUser">新增账号</button>
+      </form>
+    </div>
+    <div class="card span6">
+      <h2 data-t="resetPass">重置密码</h2>
+      <form onsubmit="return resetPass(event)">
+        <div class="row">
+          <label><span data-t="user">账号</span><input id="p_name" autocomplete="off"></label>
+          <label><span data-t="password">密码</span><input id="p_pass" type="password" autocomplete="new-password"></label>
+        </div>
+        <button type="submit" data-t="resetPass">重置密码</button>
+      </form>
+      <p class="hint" data-t="roleHint">viewer 只读；trader 可下单与看盘；risk 可控制风控并查看审计；ops 可管理网关；admin 拥有全部权限。</p>
+    </div>
+  </section>
+</main>
+
+<div id="help" class="help hidden" onclick="if(event.target===this)toggleHelp()">
+  <div class="box">
+    <h2 data-t="helpTitle">快捷键</h2>
+    <table>
+      <tr><td><kbd>Alt</kbd>+<kbd>1</kbd> … <kbd>9</kbd></td><td data-t="helpTabs">切换页签（按顺序）</td></tr>
+      <tr><td><kbd>Alt</kbd>+<kbd>0</kbd></td><td data-t="helpLastTab">切换到最后一个页签</td></tr>
+      <tr><td><kbd>b</kbd> / <kbd>s</kbd></td><td data-t="helpSide">交易页选中买入 / 卖出</td></tr>
+      <tr><td><kbd>f</kbd></td><td data-t="helpFocus">聚焦合约搜索框</td></tr>
+      <tr><td><kbd>r</kbd></td><td data-t="helpRefresh">立即刷新当前页数据</td></tr>
+      <tr><td><kbd>?</kbd></td><td data-t="helpToggle">打开或关闭本帮助</td></tr>
+      <tr><td><kbd>Esc</kbd></td><td data-t="helpClose">关闭帮助</td></tr>
+    </table>
+    <p class="hint" data-t="helpNote">输入框内不触发单键快捷键；组合键始终可用。</p>
+  </div>
+</div>
+
+<div id="toasts"></div>
+    <script type="module" src="assets/js/main.js"></script>
+</body>
+</html>

@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>跨机共识 — pitlane API</title>
+<link rel="alternate" hreflang="en" href="../en/cross-host-consensus.html"/>
+<link rel="stylesheet" href="../assets/style.css"/>
+</head>
+<body>
+<div class="layout">
+  <aside class="side">
+    <div class="side-head">
+      <h1>pitlane API</h1>
+      <a class="lang" href="../en/cross-host-consensus.html" hreflang="en">English</a>
+    </div>
+    <nav>
+      <a href="index.html">概述</a><a href="架构.html">架构</a><a href="控制台截图.html">控制台截图</a><a href="启动配置.html">启动配置</a><a href="打开共享区.html">打开共享区</a><a href="标的-行情池-yard.html">标的 / 行情池（Yard）</a><a href="发布和读取.html">发布和读取</a><a href="运行会话循环.html">运行会话循环</a><a href="准备一笔委托.html">准备一笔委托</a><a href="纸面撮合.html">纸面撮合</a><a href="合约-信号和柜台.html">合约、信号和柜台</a><a href="辅助函数.html">辅助函数</a><a href="调用方自己保管的辅助函数.html">调用方自己保管的辅助函数</a><a href="组帧-节奏和快照.html">组帧、节奏和快照</a><a href="周期计数和定长低延迟表.html">周期计数和定长低延迟表</a><a href="一笔委托.html">一笔委托</a><a href="研究-以及调用方自己的决定.html">研究，以及调用方自己的决定</a><a href="价格窗口-槽池和两笔费用.html">价格窗口、槽池和两笔费用</a><a href="持久状态-快照与尾部证据.html">持久状态、快照与尾部证据</a><a href="因子网格-回测和策略实例.html">因子网格、回测和策略实例</a><a href="块存储-tape-与-c-abi.html">块存储 tape 与 C ABI</a><a href="账本行-控制回执-算法档位与柜台订单.html">账本行、控制回执、算法档位与柜台订单</a><a href="跨机共识.html" class="active">跨机共识</a><a href="网页控制台.html">网页控制台</a><a href="调用所在的头文件.html">调用所在的头文件</a>
+    </nav>
+  </aside>
+  <main class="main">
+    <div class="meta">从左侧打开一节</div>
+    <h1>跨机共识</h1>
+<p><code>cluster/proto.hpp</code> 定义固定帧与复制日志条目的布局：24 字节头部（魔数、版本、发送者、长度、CRC32C），其后为 <code>VoteReq</code>、<code>VoteRsp</code>、<code>AppendReq</code>（最多六条日志）、<code>AppendRsp</code>、<code>Submit</code>、<code>SubmitRsp</code> 或行情体。<code>Entry</code> 是固定 216 字节槽，带种类（<code>Noop</code>、<code>Intent</code>、<code>Report</code>、<code>Control</code>、<code>Seat</code>、<code>Sub</code>、<code>Catalog</code>、<code>Epoch</code>）与最多 192 字节负载。<code>pack_msg</code> / <code>unpack_msg</code> 在触碰调用方状态之前，先拒绝魔数、版本、长度或 CRC 错误的输入。</p>
+<p><code>cluster/raft.hpp</code> 是定长 Raft 核心（<code>Raft&lt;MaxEntries&gt;</code>），由调用方驱动：<code>tick(now_us)</code> 发起选举与心跳，<code>poll_out(Out&amp;)</code> 取出一个打包帧，<code>on_datagram</code> 送入收到的帧，<code>submit(kind, data, len, now_us)</code> 在 leader 上追加。leader 在 <code>nodes()</code> 中多数节点存下某个下标之后才提交；每个节点通过 apply 回调恰好应用一次已提交条目。<code>restore_meta</code> / <code>restore_entry</code> 载入持久状态；<code>compact(index)</code> 丢弃已应用前缀并保留尾部下标。核心在 <code>init</code> 之后不分配内存，也不打开套接字。</p>
+<p><code>cluster/transport.hpp</code> 是 <code>UdpMesh</code>：所有对端共用一个非阻塞套接字，并按头部中的发送者校验源地址必须为配置的对端。<code>pitlane-trading/cluster/aeron_mesh.hpp</code> 提供可选的 Aeron 客户端，收发接口相同；集群配置中可用 <code>transport = aeron</code> 切换。<code>cluster/wal.hpp</code> 是 <code>Wal</code>：带 CRC 的追加式日志文件，外加一份 32 字节的任期/投票记录。冲突追加会先将文件回退到被替换条目的偏移，因此重启后不会重放 Raft 已经覆盖的条目。</p>
+<p><code>pitlane-trading/cluster/daemon.hpp</code> 中的守护进程持有一份 <code>Raft</code>、一份 <code>Wal</code> 和一个 <code>UdpMesh</code>。它读取 <code>ClusterCfg</code> 中标记为 <code>*_in</code> 的 desk 边，提交每条记录（本节点不是 leader 时转发 <code>Submit</code>），并将已提交的 <code>Intent</code>、<code>Report</code> 与 <code>Sub</code> 写回本地 desk 或共享块。行情通过独立的 <code>Quote</code> 报文传输，不进入日志。<code>pitlane_trading</code> 的 <code>--cluster FILE</code> 决定读者掩码：本机角色保留进程内读者位，远端角色改用读者位 4。</p>
+  </main>
+</div>
+</body>
+</html>

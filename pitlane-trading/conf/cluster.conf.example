@@ -1,0 +1,65 @@
+# Cluster configuration for one host's pitlane_consensus daemon.
+#
+# One daemon runs on every machine that takes part in the replicated order log.
+# The three peer lines are the same on every host; only `node` (0, 1, 2) and the
+# `local_roles` / bridge flags differ.
+#
+#   host A  local_roles = engine strat   order_in, report_out, quote_in, sub_in
+#   host B  local_roles = td             order_out, report_in
+#   host C  local_roles = md             quote_out, sub_out
+#
+# `strat` is optional and must stay beside the engine: intents and the strategy
+# report mirror are local rings, while only the approved `orders` edge crosses
+# the replicated log. A remote Python strategy uses the same co-located desk.
+#
+# A role that stays co-located with its peer does not need a daemon: the plain
+# --mp desk is unchanged and these flags stay at 0.
+
+node = 0
+nodes = 3
+listen = 127.0.0.1:9410
+peer0 = 127.0.0.1:9410
+peer1 = 127.0.0.1:9411
+peer2 = 127.0.0.1:9412
+
+# Which trading roles run on this host. Used by the trading process to pick the
+# desk reader masks; the daemon itself only uses the bridge flags below.
+local_roles = engine
+
+# Set to the number of hosts that run an engine. With one engine its daemon may
+# forward intents through any leader. With several, each engine publishes only
+# while its own node leads, so two books cannot both send orders.
+engine_hosts = 1
+
+# Funding account a distributed engine books. The engine host normally has no
+# broker adapter conf, so it cannot read `acct` from there.
+# account = 2
+
+# Desk edges bridged to the replicated log. `order_in/out` carry approved
+# orders from the engine to the gateway; the legacy `intent_in/out` names are
+# accepted as aliases.
+order_in = 0
+order_out = 0
+report_in = 0
+report_out = 0
+sub_in = 0
+sub_out = 0
+
+# Market data bypasses the log.
+quote_in = 0
+quote_out = 0
+
+# Transport: plain UDP sockets (default) or the optional Aeron client. An Aeron
+# build needs PITLANE_AERON and a running media driver; see the README.
+transport = udp
+# aeron_dir = /dev/shm/aeron-$USER
+# aeron_stream = 1001
+
+# Election and heartbeat timers, in milliseconds. The follower waits between
+# one and two election timeouts before campaigning.
+election_ms = 300
+heartbeat_ms = 50
+
+# Optional: defaults to the trading conf's work_dir so the daemon attaches to
+# the same desk and shared block as the local roles.
+# work_dir = run

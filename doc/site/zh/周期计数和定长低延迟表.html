@@ -1,0 +1,49 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>周期计数和定长低延迟表 — pitlane API</title>
+<link rel="alternate" hreflang="en" href="../en/cycles-and-fixed-low-latency-tables.html"/>
+<link rel="stylesheet" href="../assets/style.css"/>
+</head>
+<body>
+<div class="layout">
+  <aside class="side">
+    <div class="side-head">
+      <h1>pitlane API</h1>
+      <a class="lang" href="../en/cycles-and-fixed-low-latency-tables.html" hreflang="en">English</a>
+    </div>
+    <nav>
+      <a href="index.html">概述</a><a href="架构.html">架构</a><a href="控制台截图.html">控制台截图</a><a href="启动配置.html">启动配置</a><a href="打开共享区.html">打开共享区</a><a href="标的-行情池-yard.html">标的 / 行情池（Yard）</a><a href="发布和读取.html">发布和读取</a><a href="运行会话循环.html">运行会话循环</a><a href="准备一笔委托.html">准备一笔委托</a><a href="纸面撮合.html">纸面撮合</a><a href="合约-信号和柜台.html">合约、信号和柜台</a><a href="辅助函数.html">辅助函数</a><a href="调用方自己保管的辅助函数.html">调用方自己保管的辅助函数</a><a href="组帧-节奏和快照.html">组帧、节奏和快照</a><a href="周期计数和定长低延迟表.html" class="active">周期计数和定长低延迟表</a><a href="一笔委托.html">一笔委托</a><a href="研究-以及调用方自己的决定.html">研究，以及调用方自己的决定</a><a href="价格窗口-槽池和两笔费用.html">价格窗口、槽池和两笔费用</a><a href="持久状态-快照与尾部证据.html">持久状态、快照与尾部证据</a><a href="因子网格-回测和策略实例.html">因子网格、回测和策略实例</a><a href="块存储-tape-与-c-abi.html">块存储 tape 与 C ABI</a><a href="账本行-控制回执-算法档位与柜台订单.html">账本行、控制回执、算法档位与柜台订单</a><a href="跨机共识.html">跨机共识</a><a href="网页控制台.html">网页控制台</a><a href="调用所在的头文件.html">调用所在的头文件</a>
+    </nav>
+  </aside>
+  <main class="main">
+    <div class="meta">从左侧打开一节</div>
+    <h1>周期计数和定长低延迟表</h1>
+<p>这些调用不打开套接字、不发单，也不启动线程；存储及推进它的线程均由调用方持有。</p>
+<p><code>cycles_read</code> 读取周期计数；<code>cycles_ordered</code> 等待前面的指令完成后再读。终点早于起点时，<code>cycle_gap</code> 失败。<code>load_fence</code>、<code>compiler_fence</code>、<code>cpu_relax</code> 和 <code>keep</code> 置于一次测量的两侧。<code>CycleProbe::arm</code> 指定要丢弃的预热次数；<code>begin</code> 先加栅栏再读取。<code>end</code> 返回 1 表示保留该样本，返回 0 表示仍在预热，返回 -1 表示读取失败或计数倒退。</p>
+<p><code>UsSlot</code> 独占一条缓存行。<code>us_store</code> 以 release 语义写入微秒数，<code>us_load</code> 以 acquire 语义读取。该槽由调用方写入。探针开启期间，库不读取时钟。</p>
+<p><code>scale_set</code> 用调用方测得的周期数和纳秒数保存乘子与移位。两个数都必须为正，周期数还须能放进宽除法。<code>scale_ns</code> 计算 <code>(cycles * mult + half) &gt;&gt; shift</code>，四舍五入到纳秒。<code>scale_span</code> 换算一段向前的周期差，终点更早时失败。</p>
+<p><code>DutyPace::open</code> 保存快档间隔、慢档间隔，以及一毫秒对应的周期数。<code>step</code> 返回跳过、快档、慢档或超时，且不轮询描述符。<code>deadline_at</code> 将偏移加到起点上，相加溢出则失败。期限尚未到达时，<code>before_deadline</code> 为真。</p>
+<p><code>lap_ns</code> 将两个时刻相减；负数时刻表示尚未写入，终点早于起点时失败。<code>hop_ns</code> 用记录写好的时刻减去触发它的时刻。<code>order_to_ack</code>、<code>tick_to_trade</code> 和 <code>tick_to_cancel</code> 对调用方已记录的时刻沿用同一规则。</p>
+<p><code>MagHist</code> 按数量级为每个桶记录一个计数；值落在表外时加入失败，原有计数不变。0 分位为最小样本，100 分位为最大样本；中间分位取跨过该名次的那一格的下沿，名次向上取整。<code>mag_report</code> 填入个数、最小、最大、中位数、99 分位和 999 分位。<code>note_paced</code> 先记录这段耗时；耗时跨越多个间隔时，再将仍不小于一个间隔的剩余部分逐段记下。最多记录 64 笔，更长的停顿在这 64 笔之后返回 -1。回调返回假时，这一串即停止。</p>
+<p><code>clock_publish</code> 将周期比例写入一页：先把代写成奇数，写完字段后再写成偶数。代为 0 表示该页尚未发布。周期数为 0 或无法放入宽除法时，发布失败，页保持原样。<code>ClockView::refresh</code> 复制一份稳定的偶数代，并保存整数乘子与移位；若页尚未发布、这份比例无法拼成，或连续读到的代一直是奇数，则返回假。<code>to_wall</code> 用这份乘子与移位把周期戳换算为墙钟，换算本身不再做除法，随后再把纳秒折算进秒。</p>
+<p><code>TickWheel&lt;Cap&gt;</code> 保存 8 到 4096 个定时器；空闲链表和待挂栈各自独占一条缓存行。标签 0 被拒绝。<code>arm</code> 在调用它的线程上插入；<code>post</code> 可在其他线程调用，待下一次 <code>take</code> 再将其挂入轮子。不严格晚于当前刻度的定时器会被推迟到下一个刻度。<code>take</code> 推进到给定界限并写出到期标签；缓冲不足即停止，剩余定时器留在原地。<code>cancel</code> 移除一个已挂上的标签。<code>next_deadline</code> 是下一个含定时器的近桶，或是下一次并入更远桶的刻度。</p>
+<p><code>StageRing&lt;T, Cap&gt;</code> 使用 4 到 1024 个槽，容量为 2 的幂。所有槽仍被占用时，<code>acquire</code> 失败。阶段 0 的 <code>finish</code> 写入内容；<code>take</code> 只交出这一阶段的下一个序号。即使后占的序号先写完，也须等待前面的序号。阶段 1 才发布已释放的计数。仅接受阶段 0 和 1。</p>
+<p><code>SeqWin&lt;Cap&gt;</code> 的窗口为 8 到 1024，且为 2 的幂。令牌 0 被拒绝。<code>push</code> 返回 <code>In</code>、<code>Dup</code>、<code>Busy</code> 或 <code>Far</code>。重复序号保留先到的令牌；离窗口远过两倍的序号为 <code>Far</code>，不会被放入。<code>pull</code> 先交出已准备好的前缀，再交出连续的窗口头，遇到空洞即停止。滑动时若旁边的队列放不下，<code>push</code> 返回 <code>Busy</code>，新令牌不保存。</p>
+<p><code>ReadWin</code> 跟踪 8 个读者。窗口小于 4 时，<code>open</code> 失败。<code>limit</code> 等于已加入读者中最慢的位置加上窗口。非常驻读者若落后超过窗口的四分之一，且安静时间达到保持时长，就离开集合；一个读者都不剩时，<code>limit</code> 失败。该调用不写入调用方的字节。</p>
+<p><code>core_slot</code> 返回调用方内存中某个核槽位的地址。步长至少 64 字节，且为 64 的倍数；核号超出个数时失败。</p>
+<p><code>Urgent</code> 独占一条缓存行，仅存放一个非 0 标签。槽中已有标签时，<code>post</code> 失败。<code>take</code> 返回该标签，槽为空时返回 0。</p>
+<p><code>TraceGate</code> 独占一条缓存行；<code>arm</code> 保存一个 16 位事件号和一个开关。<code>CoreTape&lt;Cap&gt;</code> 仅在开关打开时写入；记录序号单独占一条缓存行。容量为 16 到 4096，且为 2 的幂。写满后覆盖最旧的一条。尚未写入或已被覆盖的记录，<code>at</code> 失败。<code>SegTape&lt;Seg, N&gt;</code> 有 2 到 16 段，每段 4 到 1024 条；只有下一段已用 <code>give</code> 交回时，写满的这一段才封存。否则写者从当前段开头重写，覆盖次数加一，本次 <code>push</code> 返回假。<code>SpikeRing&lt;Cap&gt;</code> 只记录严格超过阈值的间隔；没有超过阈值时返回假，且不计为丢失。环满时，写者一侧的丢失计数加一，并返回假。读者序号单独占一条缓存行。</p>
+<p><code>FillRing&lt;T, Cap&gt;</code> 为单生产者、单消费者，槽数为 2 到 1024。<code>claim</code> 返回下一个槽；若已有一次尚未发布的领取，或环已满，则返回空。<code>publish</code> 使该槽可见；<code>cancel</code> 放弃本次领取，不予发布。<code>take</code> 取出下一个已发布的槽；<code>take_span</code> 一次取出多条，读取序号只向前推进一次。每个槽独占一条缓存行。</p>
+<p><code>SendJoinRing&lt;T, Cap&gt;</code> 为多生产者、单消费者，槽数为 2 到 65536 的 2 的幂。下一格追上 head 时，<code>try_push</code> 失败。尾字高位为世代号、低 16 位为下标，环绕后旧值不会与 compare-exchange 匹配。先占槽再写载荷，<code>ready</code> 以 release 语义发布。<code>try_pop</code> 在 acquire 看到 ready 后才搬走数据，再推进 head。</p>
+<p><code>hex_encode</code> 写出小写十六进制，并在末尾放置一个空字符；缓冲须同时容纳这两部分。缓冲过短时返回 -1，原文本不变。<code>hex_decode</code> 先检查每一位再写入；长度奇数或某位不是十六进制时返回 -1，且不写入。<code>bytes_diff</code> 返回第一处差异的下标，两段相同时返回 -1，指针或长度不可用时返回 -2。</p>
+<p><code>Mix64</code> 基于调用方保存的种子继续取值。<code>below</code> 会消耗一次取值：上界小于等于 1 时返回 0，更大的上界返回严格小于它的值。<code>span</code> 返回从下界到上界、包含两端的值，上界低于下界时失败。该混合算法不是密码学生成器。</p>
+<p><code>TextBuf&lt;Cap&gt;</code> 保存 8 到 4096 字节，含末尾空字符。<code>put</code>、<code>put_i64</code> 或 <code>put_hex</code> 失败时，原文本保留。<code>put_char</code> 拒绝值为 0 的字节。<code>put_hex</code> 的宽度为 1 到 16，值所需位数更多时拒绝。</p>
+<p><code>SampleBox&lt;Cap&gt;</code> 保存 2 到 256 个样本。均值向 0 截断，百分位取向上取整后的最近名次；0 分位为最小样本，100 分位为最大样本。<code>SampleBox</code> 已满或总和将溢出时，加入失败，新样本不写入。</p>
+<p><code>StepClock::step</code> 只向前推进，负步长或会导致溢出的步长被拒绝；<code>jump</code> 可跳到任意时刻。<code>FailBudget::arm</code> 允许指定次数的成功，之后 <code>allow</code> 返回假。<code>StepList&lt;Cap&gt;</code> 要求标签非 0，且时间不得早于上一次放入；<code>take</code> 复制出已到期标签的一个前缀，缓冲过短时剩余项保留。<code>ladder_check</code> 接受空档；买档必须严格递减，卖档必须严格递增；价格或数量非正即失败。<code>intent_make</code>、<code>report_make</code> 和 <code>quote_make</code> 在拒绝时将输出清零。买价高于卖价的行情被拒绝，买价等于卖价则保留。</p>
+  </main>
+</div>
+</body>
+</html>
