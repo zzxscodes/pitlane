@@ -1,0 +1,47 @@
+# XTP Pro 股票柜台配置（A 股现货）。
+# 由系统 conf 的 adapter = xtp 选中，默认从系统 conf 同目录的
+# adapters/xtp.conf 读取；adapter_conf = FILE 可指定其他位置。
+#
+#   cp -n conf/adapters/xtp.conf.example conf/adapters/xtp.conf
+# 然后填 password、auth_key、股东账户，或 export PITLANE_XTP_PASSWORD=...
+# 也认 PITLANE_XTP_FUND_ACCOUNT / PITLANE_XTP_AUTH_KEY。
+
+# 资金账号、登录密码、认证 Key
+fund_account =
+password =
+auth_key =
+
+# 交易网关与行情网关（TCP）
+td_ip =
+td_port = 8100
+md_ip =
+md_port = 3002
+
+# 股东账户（股卡）。不填则用柜台的默认主股卡；买卖按代码前缀自动选择：
+# 6xxxxx -> 上海，0xxxxx / 3xxxxx -> 深圳。
+# sh_account = A000000000
+# sz_account = 0200000000
+
+# 客户端编号（1..24）。行情与交易各用一个编号；同一资金账号不能重复。
+# client_id = 1
+# md_client_id = 2
+# 本地网卡地址（多网卡时指定；一般留空）
+# local_ip =
+
+# 行情配置文件。缺省取本适配器 conf 同目录的 xtp_quote.ini
+# （模板见 conf/adapters/xtp_quote.ini，随仓库提供）。
+# md_config = conf/adapters/xtp_quote.ini
+
+# XTP SDK 日志级别 0..5（0 FATAL .. 5 TRACE），默认 3 INFO。
+# log_level = 3
+
+# 本地账本账号编号，对应 accounts.conf 中的 acct。
+# acct = 1
+
+# 重启对账。孤儿单默认只记录并告警、不撤单；仅账号独占本进程时打开撤单。
+# recover_cancel_orphans = 0
+# recover_orphan_grace_ms = 0
+# recover_timeout_ms = 15000
+
+# XTP TraderApi 不提供合约列表查询，控制台搜索保持在已配置合约；保留此键。
+# catalog = 1

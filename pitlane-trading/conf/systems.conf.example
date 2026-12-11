@@ -1,0 +1,14 @@
+# Multi-system console federation. Copy to run/systems.conf beside ops.conf.
+#
+# Each line describes one complete trading system running on another machine:
+#   system = <id> <name> <http-base-url> <live|test> [user=... password=...] [token=...]
+#
+# The console backend forwards /api/remote/<id>/api/... to that system's engine
+# HTTP console, logs in with the configured service account when no static
+# token is supplied, and keeps the token cached until the remote returns 401.
+# The browser still connects only to this console backend, so the remote engine
+# never needs CORS or a public port beyond the SSH tunnel/VPN/HTTPS front.
+#
+# Example:
+# system = sh-main 上海主节点 http://10.0.0.11:8080 live user=admin password=change-me
+# system = sz-test 深圳测试节点 http://10.0.0.12:8080 test token=replace-with-token

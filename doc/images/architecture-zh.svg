@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 820" width="1000" height="820" role="img" aria-labelledby="arch-title arch-desc">
+  <title id="arch-title">pitlane 核心架构</title>
+  <desc id="arch-desc">行情、信号、引擎与策略席位、风控与撮合、清算分属不同进程，围绕同一块内存映射 desk 运行。委托环按策略席位划分；行情精简镜像、十档、逐单、信号与策略回报通过广播镜像分发给各席位。</desc>
+  <style>
+    text { font-family: "PingFang SC", "SF Pro Text", "Microsoft YaHei", system-ui, sans-serif; }
+    .bg { fill: #F7F7F8; stroke: #D9D9DE; stroke-width: 1; }
+    .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 1.4px; fill: #047857; }
+    .head { font-size: 20px; font-weight: 600; fill: #171717; }
+    .lede { font-size: 13px; fill: #52525B; }
+    .desk { fill: #FFFFFF; stroke: #05994F; stroke-width: 2; stroke-dasharray: 7 5; }
+    .node { fill: #FFFFFF; stroke: #D4D4D8; stroke-width: 1.5; }
+    .chip { fill: #EFEFF2; stroke: #D4D4D8; stroke-width: 1; }
+    .cap-box { fill: #F7F7F8; stroke: #D4D4D8; stroke-width: 1; }
+    .desk-title { font-size: 15px; font-weight: 600; fill: #171717; }
+    .desk-cap { font-size: 12px; fill: #71717A; font-family: "JetBrains Mono", ui-monospace, monospace; }
+    .node-title { font-size: 15px; font-weight: 600; fill: #171717; text-anchor: middle; }
+    .node-sub { font-size: 12px; fill: #71717A; text-anchor: middle; font-family: "JetBrains Mono", ui-monospace, monospace; }
+    .chip-title { font-size: 14px; font-weight: 500; fill: #171717; text-anchor: middle; }
+    .chip-sub { font-size: 12px; fill: #52525B; text-anchor: middle; }
+    .cap-text { font-size: 12px; fill: #52525B; text-anchor: middle; }
+    .foot { font-size: 12px; fill: #71717A; text-anchor: middle; }
+    .note { font-size: 12px; fill: #71717A; }
+    .conn { fill: none; stroke: #71717A; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  </style>
+
+  <defs>
+    <marker id="arw" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1 1 L7 4 L1 7 Z" fill="#71717A"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" x="1" y="1" width="998" height="818" rx="12"/>
+
+  <text class="eyebrow" x="40" y="50">核心架构</text>
+  <text class="head" x="40" y="82">一块共享内存 desk，多个进程</text>
+  <text class="lede" x="40" y="106">进程只通过这块映射区交换定长消息</text>
+
+  <!-- 共享内存 desk -->
+  <rect class="desk" x="380" y="148" width="300" height="520" rx="14"/>
+  <text class="desk-title" x="400" y="176">共享内存 desk</text>
+  <text class="desk-cap" x="400" y="196">PITLANE1 · layout 20</text>
+
+  <rect class="chip" x="400" y="210" width="260" height="56" rx="8"/>
+  <text class="chip-title" x="530" y="232">quotes · quote_lites 行情</text>
+  <text class="chip-sub" x="530" y="250">逐笔行情 · 广播镜像</text>
+
+  <rect class="chip" x="400" y="274" width="260" height="56" rx="8"/>
+  <text class="chip-title" x="530" y="296">ladders · mbo 深度</text>
+  <text class="chip-sub" x="530" y="314">十档快照 · 逐单重建</text>
+
+  <rect class="chip" x="400" y="338" width="260" height="56" rx="8"/>
+  <text class="chip-title" x="530" y="360">signals · signal_book 信号</text>
+  <text class="chip-sub" x="530" y="378">因子 bar · 命名历史</text>
+
+  <rect class="chip" x="400" y="402" width="260" height="56" rx="8"/>
+  <text class="chip-title" x="530" y="424">seat_intents[0..N-1] 席位委托</text>
+  <text class="chip-sub" x="530" y="442">每席位单写 · 引擎消费</text>
+
+  <rect class="chip" x="400" y="466" width="260" height="56" rx="8"/>
+  <text class="chip-title" x="530" y="488">reports · strat_reports 回报</text>
+  <text class="chip-sub" x="530" y="506">成交回报 · 广播镜像</text>
+
+  <rect class="chip" x="400" y="530" width="260" height="52" rx="8"/>
+  <text class="chip-title" x="530" y="552">Cash · Hold</text>
+  <text class="chip-sub" x="530" y="570">原地更新</text>
+
+  <text class="foot" x="530" y="614">每条环一个写者 · 委托环满则写入失败</text>
+
+  <!-- 进程 -->
+  <rect class="node" x="450" y="58" width="220" height="64" rx="8"/>
+  <text class="node-title" x="560" y="84">行情网关（多台）</text>
+  <text class="node-sub" x="560" y="104">MdEngine · 跨机</text>
+
+  <rect class="node" x="700" y="58" width="240" height="64" rx="8"/>
+  <text class="node-title" x="820" y="84">行情采样收集器</text>
+  <text class="node-sub" x="820" y="104">PLMD · 独立进程</text>
+
+  <rect class="node" x="80" y="172" width="250" height="92" rx="8"/>
+  <text class="node-title" x="205" y="208">信号进程</text>
+  <text class="node-sub" x="205" y="228">因子 bar · 广播</text>
+  <text class="node-sub" x="205" y="246">不接触委托</text>
+
+  <rect class="node" x="80" y="316" width="250" height="190" rx="8"/>
+  <text class="node-title" x="205" y="392">引擎 + 策略席位</text>
+  <text class="node-sub" x="205" y="412">1 个引擎 · N 个策略席位</text>
+  <text class="node-sub" x="205" y="430">席位只写委托 · 引擎执行风控/OMS</text>
+
+  <rect class="node" x="740" y="330" width="220" height="160" rx="8"/>
+  <text class="node-title" x="850" y="398">交易网关 · 风控</text>
+  <text class="node-sub" x="850" y="418">TdClient · Rms · Venue</text>
+
+  <rect class="node" x="450" y="700" width="210" height="64" rx="8"/>
+  <text class="node-title" x="555" y="726">结算 · 控制台</text>
+  <text class="node-sub" x="555" y="746">Clearing · Web</text>
+
+  <!-- 连线 -->
+  <path class="conn" d="M560 122 V206" marker-end="url(#arw)"/>
+  <path class="conn" d="M380 230 H330" marker-end="url(#arw)"/>
+  <path class="conn" d="M330 250 H380" marker-end="url(#arw)"/>
+  <path class="conn" d="M380 370 H330" marker-end="url(#arw)"/>
+  <path class="conn" d="M330 450 H380" marker-end="url(#arw)"/>
+  <path class="conn" d="M680 380 H740" marker-end="url(#arw)"/>
+  <path class="conn" d="M740 450 H680" marker-end="url(#arw)"/>
+  <path class="conn" d="M530 668 V700" marker-end="url(#arw)"/>
+
+  <!-- 连线标签 -->
+  <rect class="cap-box" x="538" y="158" width="44" height="20" rx="8"/>
+  <text class="cap-text" x="560" y="172">写</text>
+
+  <rect class="cap-box" x="334" y="206" width="44" height="20" rx="8"/>
+  <text class="cap-text" x="356" y="220">读</text>
+
+  <rect class="cap-box" x="334" y="254" width="44" height="20" rx="8"/>
+  <text class="cap-text" x="356" y="268">信号</text>
+
+  <rect class="cap-box" x="334" y="346" width="44" height="20" rx="8"/>
+  <text class="cap-text" x="356" y="360">读</text>
+
+  <rect class="cap-box" x="334" y="454" width="44" height="20" rx="8"/>
+  <text class="cap-text" x="356" y="468">写</text>
+
+  <rect class="cap-box" x="686" y="360" width="48" height="20" rx="8"/>
+  <text class="cap-text" x="710" y="374">委托</text>
+
+  <rect class="cap-box" x="686" y="454" width="48" height="20" rx="8"/>
+  <text class="cap-text" x="710" y="468">回报</text>
+
+  <rect class="cap-box" x="506" y="674" width="48" height="20" rx="8"/>
+  <text class="cap-text" x="530" y="688">状态</text>
+
+  <text class="note" x="40" y="790">热路径：不加锁、不分配堆内存、不做文件 I/O · 跨机：TermLog → UdpLink → ReplicaLog</text>
+  <text class="note" x="40" y="808">行情精简镜像、深度、信号与策略回报均为广播：一次写入送达所有席位；慢席位或死席位不会阻塞写者</text>
+</svg>

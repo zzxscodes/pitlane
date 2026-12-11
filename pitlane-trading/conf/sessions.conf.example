@@ -1,0 +1,26 @@
+# Venue session profiles for instruments whose venue is not one of the built-in
+# ladders. Copy to run/sessions.conf (the console and the live gateways read it
+# from the deployment's run directory); edit instruments.conf to pin one with
+# `session=<id>`.
+#
+# profile = <id> [tz=+HH:MM|-HH:MM|local] [weekend=mon,...,sun|none]
+#                 [calendar=shared|none] HH:MM-HH:MM:<kind> ...
+#
+#   tz         fixed venue UTC offset; default local (the server's timezone).
+#              Venues with daylight saving need seasonal profiles or an
+#              adapter-supplied profile via VenuePhaseCache::bind_profile.
+#   weekend    weekdays treated as weekends (closed); default sat,sun; none
+#              keeps every day open (use fri,sat for a Fri/Sat weekend venue)
+#   calendar   shared means run/calendar.conf holidays also close this venue;
+#              default none so foreign holidays are not mixed with CN/HK dates
+#   span       venue-local times; end < begin wraps midnight. Kinds:
+#              a auction (orders+cancels), n auction_nocancel (orders only),
+#              m auction_match (no orders/cancels), c continuous,
+#              b break, x close_auction (orders only), h after_hours,
+#              p pre_open (queued, no orders)
+#
+# Examples (uncomment and adapt):
+# profile = krx tz=+09:00 08:30-09:00:m 09:00-15:20:c 15:20-15:30:x
+# profile = us-test tz=-05:00 calendar=none 09:30-16:00:c
+# profile = lse tz=+00:00 08:00-16:30:c
+# profile = crypto tz=+00:00 weekend=none calendar=none 00:00-23:59:c

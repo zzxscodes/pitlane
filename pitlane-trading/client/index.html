@@ -1,0 +1,103 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>pitlane 交易枢纽</title>
+<script>
+  // Hide the login overlay on first paint when a session was already stored;
+  // boot() shows it again if the cookie has expired.
+  try { if (localStorage.getItem("pitlane_session") === "1") document.documentElement.classList.add("has-session"); } catch (e) {}
+</script>
+<link rel="stylesheet" href="assets/app.css">
+<link rel="stylesheet" href="assets/multisys.css">
+</head>
+<body class="ms-shell">
+
+<div id="login">
+  <div class="box">
+    <h2>PITLANE</h2>
+    <form id="login_form">
+      <label><span data-t="user">账号</span><input id="l_user" autocomplete="username" value="admin"></label>
+      <label><span data-t="password">密码</span><input id="l_pass" type="password" autocomplete="current-password"></label>
+      <label><span data-t="mode">模式</span><select id="l_mode" onchange="localStorage.setItem('pitlane_mode', this.value)">
+        <option value="test" data-t="modeTestLong">测试模式</option>
+        <option value="live" data-t="modeLiveLong">实盘模式</option></select></label>
+      <div id="l_err" class="err"></div>
+      <button type="submit" data-t="login">登录</button>
+    </form>
+  </div>
+</div>
+
+<header class="ms-top">
+  <h1>PITLANE</h1>
+  <nav id="tabs">
+    <button data-tab="systems" data-t="tabSystems">系统</button>
+    <button data-tab="ah" data-t="tabAh">跨市</button>
+    <button data-tab="strategies" data-t="tabStrategies">策略</button>
+    <button data-tab="research" data-t="tabResearch">研究</button>
+    <button data-tab="backtest" data-t="tabBacktest">回测</button>
+    <button data-tab="follow" data-t="tabFollow">跟随</button>
+    <button data-tab="data" data-t="tabData">数据</button>
+    <button data-tab="trade" data-t="tabTrade">交易</button>
+    <button data-tab="product" data-t="tabProduct">品种交易</button>
+    <button data-tab="algo" data-t="tabAlgo">算法</button>
+    <button data-tab="portfolio" data-t="tabPortfolio">组合</button>
+    <button data-tab="credit" data-t="tabCredit">两融</button>
+    <button data-tab="risk" data-t="tabRisk">风控</button>
+    <button data-tab="ops" data-t="tabOps">运维</button>
+    <button data-tab="clear" data-t="tabClear">清算</button>
+    <button data-tab="account" data-t="tabAccount">账号</button>
+  </nav>
+  <span class="grow"></span>
+  <span id="ms_rail" class="ms-rail" aria-label="systems"></span>
+  <span id="clk" class="pill clock">--:--:--</span>
+  <span id="ms_online" class="pill">-</span>
+  <span id="mode" class="pill">-</span>
+  <span id="who" class="pill">-</span>
+  <button id="langBtn" type="button">EN</button>
+  <button id="logoutBtn" type="button" data-t="logout">退出</button>
+</header>
+
+<main class="ms-main">
+  <section id="sec_systems" class="ms-page">
+    <div class="ms-page-head">
+      <div>
+        <h2><span data-t="sysFedTitle">系统总览</span> <span class="hint" id="sys_meta"></span></h2>
+        <div class="hint" data-t="sysWallHint">所有交易系统同时展示；状态、网关与风控操作会直接作用于对应系统，无需先切换系统。</div>
+      </div>
+      <div class="ms-actions">
+        <button id="btn_refresh_all" type="button" class="sm" data-t="refresh">刷新</button>
+        <button id="btn_reload_sys" type="button" class="sm" data-t="sysFedReload">重载系统配置</button>
+      </div>
+    </div>
+    <div id="sys_stats" class="stats"></div>
+    <div id="sys_wall" class="ms-wall"></div>
+  </section>
+
+  <section id="sec_panels" class="ms-page hidden">
+    <div id="panel_grid" class="ms-panel-grid"></div>
+  </section>
+</main>
+
+<div id="sys_cfg" class="ms-modal hidden" role="dialog" aria-modal="true">
+  <div class="ms-modal-box">
+    <div class="ms-modal-head">
+      <b id="cfg_title"></b><span class="hint" id="cfg_meta"></span><span class="grow"></span>
+      <button id="sys_cfg_close" type="button" class="sm">关闭</button>
+    </div>
+    <div class="hint" id="cfg_hint"></div>
+    <label class="ms-field"><span id="cfg_main_label">主配置</span><textarea id="cfg_main" rows="14" spellcheck="false"></textarea></label>
+    <label class="ms-field" id="cfg_extra_wrap"><span id="cfg_extra_label">适配器配置</span><textarea id="cfg_extra" rows="10" spellcheck="false"></textarea></label>
+    <div class="ms-modal-actions">
+      <button id="sys_cfg_save" type="button" class="sm">保存</button>
+      <button id="sys_cfg_saverestart" type="button" class="sm">保存并重启</button>
+      <button id="sys_cfg_cancel" type="button" class="sm">关闭</button>
+    </div>
+  </div>
+</div>
+
+<div id="toasts"></div>
+<script type="module" src="assets/js/multisys.js"></script>
+</body>
+</html>

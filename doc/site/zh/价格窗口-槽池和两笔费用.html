@@ -1,0 +1,37 @@
+<!DOCTYPE html>
+<html lang="zh">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>价格窗口、槽池和两笔费用 — pitlane API</title>
+<link rel="alternate" hreflang="en" href="../en/a-price-window-a-slot-pool-and-two-charges.html"/>
+<link rel="stylesheet" href="../assets/style.css"/>
+</head>
+<body>
+<div class="layout">
+  <aside class="side">
+    <div class="side-head">
+      <h1>pitlane API</h1>
+      <a class="lang" href="../en/a-price-window-a-slot-pool-and-two-charges.html" hreflang="en">English</a>
+    </div>
+    <nav>
+      <a href="index.html">概述</a><a href="架构.html">架构</a><a href="控制台截图.html">控制台截图</a><a href="启动配置.html">启动配置</a><a href="打开共享区.html">打开共享区</a><a href="标的-行情池-yard.html">标的 / 行情池（Yard）</a><a href="发布和读取.html">发布和读取</a><a href="运行会话循环.html">运行会话循环</a><a href="准备一笔委托.html">准备一笔委托</a><a href="纸面撮合.html">纸面撮合</a><a href="合约-信号和柜台.html">合约、信号和柜台</a><a href="辅助函数.html">辅助函数</a><a href="调用方自己保管的辅助函数.html">调用方自己保管的辅助函数</a><a href="组帧-节奏和快照.html">组帧、节奏和快照</a><a href="周期计数和定长低延迟表.html">周期计数和定长低延迟表</a><a href="一笔委托.html">一笔委托</a><a href="研究-以及调用方自己的决定.html">研究，以及调用方自己的决定</a><a href="价格窗口-槽池和两笔费用.html" class="active">价格窗口、槽池和两笔费用</a><a href="持久状态-快照与尾部证据.html">持久状态、快照与尾部证据</a><a href="因子网格-回测和策略实例.html">因子网格、回测和策略实例</a><a href="块存储-tape-与-c-abi.html">块存储 tape 与 C ABI</a><a href="账本行-控制回执-算法档位与柜台订单.html">账本行、控制回执、算法档位与柜台订单</a><a href="跨机共识.html">跨机共识</a><a href="网页控制台.html">网页控制台</a><a href="调用所在的头文件.html">调用所在的头文件</a>
+    </nav>
+  </aside>
+  <main class="main">
+    <div class="meta">从左侧打开一节</div>
+    <h1>价格窗口、槽池和两笔费用</h1>
+<p><code>PriceWindow&lt;Cap&gt;</code> 从下限价格起覆盖 <code>Cap</code> 个跳；<code>Cap</code> 为 64 到 4096 之间、64 的倍数。<code>reset</code> 写入下限和步长，并清空窗口。<code>set</code> 写入一侧的数量；数量为 0 时清除该跳。价格不在步长上或落在窗口外时拒绝，原有数量保留。<code>best</code> 给出最高的有量买价和最低的有量卖价，空档按机器字批量跳过。<code>shown_before</code> 累加严格优于某个价格的数量：买价看更高的价格，卖价看更低的价格，且不计该价格自身的数量。加总会溢出时，输出保持原样并返回失败。</p>
+<p><code>publish_batch</code> 写入 1 到 <code>Cap</code> 条共用同一读者掩码的槽，随后只存一次尾指针。只要有槽仍被占用，调用即返回 0，环中已有的槽保持原样。<code>ack_span</code> 为一个读者连续确认若干位置，遇到无法确认的位置即停止；已确认过的位置保持确认。</p>
+<p><code>SlotPool&lt;T, Cap&gt;</code> 保存可平凡复制的记录，<code>Cap</code> 为 2 到 1024 之间的 2 的幂。<code>take</code> 拒绝编号 0、重复编号以及已满的池。<code>drop</code> 将槽归还空闲栈。<code>find</code> 返回池内指针，该指针在该编号被丢弃之前有效。</p>
+<p><code>margin_both</code> 返回 <code>价格 * 数量 * 乘数 * 金额分子 / 金额分母</code> 与 <code>每手 * 数量</code> 中的较大者。参数不合法时返回 0，溢出时返回有符号最大值。<code>right_value</code> 中方向 1 表示认购、2 表示认沽；方向无法识别或价格为负时返回 -1。</p>
+<p><code>FillRing</code> 为单写入者、单读取者。<code>claim</code> 返回一个可原地填写的槽；<code>publish</code> 使该槽可见；<code>cancel</code> 丢弃尚未发布的占用。<code>take</code> 复制出最早发布的槽；<code>take_span</code> 按调用方给定的条数复制若干槽，读取序号只写一次。每个槽独占一条缓存行。写入者记住上次看到的读取序号，读取者记住上次看到的发布序号；只有当本端副本显示环已满或已空时，才再次读取共享序号。环已满或已占用一个槽时，再次占用会失败，已有内容不被覆盖。</p>
+<p><code>ExtremeWindow&lt;Cap&gt;</code> 保留最近 <code>Cap</code> 个正价格中的最高价和最低价，<code>Cap</code> 为 4 到 256 之间的 2 的幂。非正价格被拒绝，窗口保持原样。<code>clear</code> 清空全部价格。该窗口不决定成交。</p>
+<p><code>TimeLine&lt;Cap&gt;</code> 按由旧到新的顺序保存同一价格上的编号，<code>Cap</code> 为 4 到 256 之间的 2 的幂。<code>push</code> 拒绝编号 0、重复编号和已满的队列。<code>pop</code> 移除最前面的编号；<code>erase</code> 移除某个编号，其余编号的先后顺序不变。拒绝时队列保持原样。</p>
+<p><code>cover_qty</code> 遍历调用方已持有的价格和数量。买入计入小于等于限价的价格，卖出计入大于等于限价的价格，两者各走一条循环。在 SSE4.2 上，每一步用一次打包比较处理两个价格，其余部分以四级展开的标量循环收尾。价格或数量非正即跳过；累加到 <code>need</code> 即停止。数组保持原样。</p>
+<p><code>touch_lines</code> 对每条缓存行执行预取和加载，并处理最后一个字节；在 SSE2 上该加载为 16 字节的打包读。空指针或长度为 0 时不做任何操作。</p>
+<p><code>util/hint.hpp</code> 提供 <code>likely</code> / <code>unlikely</code>、冷热段布局、<code>assume_aligned</code>、缓存行长度与预取。在 x86_64 上启用 <code>PITLANE_NATIVE</code> 时会增加 <code>-mprefer-vector-width=256 -mno-avx512f</code>。<code>util/simd.hpp</code> 提供打包的 <code>zero_i64</code>、<code>zero_i64_stream</code>、<code>copy_bytes</code>、<code>bytes_eq</code>，以及买入和卖出的 cover 辅助。构建定义了 AVX 时一次清零或拷贝四个 int64，定义 AVX2 时一次比较四个 int64；缺少对应指令集时均走标量实现。<code>ByteArena</code> 是定容的匿名 bump 字节 arena：默认以 <code>MAP_HUGETLB</code> 映射并将长度对齐到 Hugepagesize，不使用 THP；内核未预留时回退普通匿名页并置 <code>fallback</code>，默认还会执行 <code>mlock</code> 与 NUMA bind；满容量时拒绝分配。<code>batch_size_for</code> 按积压给出自适应微批大小。<code>RankBits</code> 用字前缀加 popcount 得到稠密下标；<code>QuadTab</code> 把静态键装进每行至多四个键的缓存行表。<code>SpinLock</code> 是独占缓存行的 TTAS 自旋锁。<code>util/bound.hpp</code> 提供单次比较的下标检查与行走预算。<code>DagPlan</code> 以灰/黑染色求拓扑序。类型态票据借助编译期标签，使非法成交在类型层面无法调用。<code>OwnPair</code> 保存调用方本地双边最优价。<code>SlotGate</code> 在 <code>on_drop</code> 之后忽略行情，直到 <code>seeded</code> 清掉 <code>need_seed</code>。<code>pick_cut</code> 与 <code>tandem_lat</code> 根据调用方已测得的间隔给出路径切分判定。<code>SeqPublishRing</code> 是无背压的序号发布环，写端可在读者未消费时覆写槽位。<code>global_scale_set</code> 写入进程内共享的整数 TSC 周期换算系数。<code>DecideScratch</code> 暂存调用方装载的带评分候选意图。<code>host/</code> 提供 <code>sched_setaffinity</code>、调度策略与 nice、IRQ <code>smp_affinity_list</code>、<code>nr_hugepages</code> / <code>thp_disable</code>、<code>mlockall</code> 与 NUMA <code>mbind</code>；无权限时返回失败。</p>
+  </main>
+</div>
+</body>
+</html>
