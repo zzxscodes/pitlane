@@ -1,0 +1,12 @@
+date=20260102
+product=testbook
+net_asset=1990000
+shares=1900000
+unit_nav=1.047368
+class_a_shares=1000000
+class_b_shares=900000
+class_a_nav=1.050000
+class_b_nav=1.040000
+symbol,qty,price,mv
+1,650,10.5000,6825
+2,200,20.0000,4000

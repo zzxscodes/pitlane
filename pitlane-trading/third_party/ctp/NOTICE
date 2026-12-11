@@ -1,0 +1,12 @@
+CTP SDK
+
+The CTP SDK headers under include/ and the prebuilt libraries under lib/ are
+proprietary software supplied by their vendor. They are not covered by the
+project's MIT license, which applies only to this project's own source.
+
+The SDK files are redistributed here solely so that the project can build and
+operate against the vendor's trading interfaces and interoperate with the
+vendor's systems. All rights remain with the vendor; use of these files is
+subject to the vendor's own terms.
+
+Do not remove these files from the tree.

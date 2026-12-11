@@ -1,0 +1,134 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1000 820" width="1000" height="820" role="img" aria-labelledby="arch-title arch-desc">
+  <title id="arch-title">pitlane core architecture</title>
+  <desc id="arch-desc">Market data, a signal process, engine and strategy seats, risk and matching, and clearing run as separate processes around one memory-mapped desk. Intent lanes are per strategy seat; quote lites, ladders, market-by-order, signals, and strategy reports fan out through broadcast mirrors.</desc>
+  <style>
+    text { font-family: "SF Pro Text", "Segoe UI", system-ui, "PingFang SC", "Microsoft YaHei", sans-serif; }
+    .bg { fill: #F7F7F8; stroke: #D9D9DE; stroke-width: 1; }
+    .eyebrow { font-size: 12px; font-weight: 600; letter-spacing: 1.4px; fill: #047857; }
+    .head { font-size: 20px; font-weight: 600; fill: #171717; }
+    .lede { font-size: 13px; fill: #52525B; }
+    .desk { fill: #FFFFFF; stroke: #05994F; stroke-width: 2; stroke-dasharray: 7 5; }
+    .node { fill: #FFFFFF; stroke: #D4D4D8; stroke-width: 1.5; }
+    .chip { fill: #EFEFF2; stroke: #D4D4D8; stroke-width: 1; }
+    .cap-box { fill: #F7F7F8; stroke: #D4D4D8; stroke-width: 1; }
+    .desk-title { font-size: 15px; font-weight: 600; fill: #171717; }
+    .desk-cap { font-size: 12px; fill: #71717A; font-family: "JetBrains Mono", ui-monospace, monospace; }
+    .node-title { font-size: 15px; font-weight: 600; fill: #171717; text-anchor: middle; }
+    .node-sub { font-size: 12px; fill: #71717A; text-anchor: middle; font-family: "JetBrains Mono", ui-monospace, monospace; }
+    .chip-title { font-size: 14px; font-weight: 500; fill: #171717; text-anchor: middle; }
+    .chip-sub { font-size: 12px; fill: #52525B; text-anchor: middle; }
+    .cap-text { font-size: 12px; fill: #52525B; text-anchor: middle; }
+    .foot { font-size: 12px; fill: #71717A; text-anchor: middle; }
+    .note { font-size: 12px; fill: #71717A; }
+    .conn { fill: none; stroke: #71717A; stroke-width: 1.6; stroke-linecap: round; stroke-linejoin: round; }
+  </style>
+
+  <defs>
+    <marker id="arw" viewBox="0 0 8 8" refX="7" refY="4" markerWidth="8" markerHeight="8" markerUnits="userSpaceOnUse" orient="auto">
+      <path d="M1 1 L7 4 L1 7 Z" fill="#71717A"/>
+    </marker>
+  </defs>
+
+  <rect class="bg" x="1" y="1" width="998" height="818" rx="12"/>
+
+  <text class="eyebrow" x="40" y="50">CORE ARCHITECTURE</text>
+  <text class="head" x="40" y="82">One desk, many processes</text>
+  <text class="lede" x="40" y="106">Fixed-size messages over one memory-mapped region</text>
+
+  <!-- Shared-memory desk -->
+  <rect class="desk" x="380" y="148" width="300" height="520" rx="14"/>
+  <text class="desk-title" x="400" y="176">Shared-memory desk</text>
+  <text class="desk-cap" x="400" y="196">PITLANE1 · layout 20</text>
+
+  <rect class="chip" x="400" y="210" width="260" height="56" rx="8"/>
+  <text class="chip-title" x="530" y="232">quotes · quote_lites</text>
+  <text class="chip-sub" x="530" y="250">tick lane · broadcast mirror</text>
+
+  <rect class="chip" x="400" y="274" width="260" height="56" rx="8"/>
+  <text class="chip-title" x="530" y="296">ladders · mbo</text>
+  <text class="chip-sub" x="530" y="314">ten levels · order-by-order</text>
+
+  <rect class="chip" x="400" y="338" width="260" height="56" rx="8"/>
+  <text class="chip-title" x="530" y="360">signals · signal_book</text>
+  <text class="chip-sub" x="530" y="378">factor bars · named history</text>
+
+  <rect class="chip" x="400" y="402" width="260" height="56" rx="8"/>
+  <text class="chip-title" x="530" y="424">seat_intents[0..N-1]</text>
+  <text class="chip-sub" x="530" y="442">one writer per seat · engine drains</text>
+
+  <rect class="chip" x="400" y="466" width="260" height="56" rx="8"/>
+  <text class="chip-title" x="530" y="488">reports · strat_reports</text>
+  <text class="chip-sub" x="530" y="506">fills · broadcast mirror</text>
+
+  <rect class="chip" x="400" y="530" width="260" height="52" rx="8"/>
+  <text class="chip-title" x="530" y="552">Cash · Hold</text>
+  <text class="chip-sub" x="530" y="570">updated in place</text>
+
+  <text class="foot" x="530" y="614">one writer per ring · a full intent ring fails the write</text>
+
+  <!-- Processes -->
+  <rect class="node" x="450" y="58" width="220" height="64" rx="8"/>
+  <text class="node-title" x="560" y="84">Market feed gateways</text>
+  <text class="node-sub" x="560" y="104">MdEngine · cross-host</text>
+
+  <rect class="node" x="700" y="58" width="240" height="64" rx="8"/>
+  <text class="node-title" x="820" y="84">Raw collector</text>
+  <text class="node-sub" x="820" y="104">PLMD tape · no desk</text>
+
+  <rect class="node" x="80" y="172" width="250" height="92" rx="8"/>
+  <text class="node-title" x="205" y="208">Signal process</text>
+  <text class="node-sub" x="205" y="228">factor bars · broadcast</text>
+  <text class="node-sub" x="205" y="246">never touches orders</text>
+
+  <rect class="node" x="80" y="316" width="250" height="190" rx="8"/>
+  <text class="node-title" x="205" y="392">Engine + strategy seats</text>
+  <text class="node-sub" x="205" y="412">1 engine · N strategy seats</text>
+  <text class="node-sub" x="205" y="430">seats publish intents · engine runs risk/OMS</text>
+
+  <rect class="node" x="740" y="330" width="220" height="160" rx="8"/>
+  <text class="node-title" x="850" y="398">Trading gateway · risk</text>
+  <text class="node-sub" x="850" y="418">TdClient · Rms · Venue</text>
+
+  <rect class="node" x="450" y="700" width="210" height="64" rx="8"/>
+  <text class="node-title" x="555" y="726">Clearing · console</text>
+  <text class="node-sub" x="555" y="746">Clearing · Web</text>
+
+  <!-- Connectors -->
+  <path class="conn" d="M560 122 V206" marker-end="url(#arw)"/>
+  <path class="conn" d="M380 230 H330" marker-end="url(#arw)"/>
+  <path class="conn" d="M330 250 H380" marker-end="url(#arw)"/>
+  <path class="conn" d="M380 370 H330" marker-end="url(#arw)"/>
+  <path class="conn" d="M330 450 H380" marker-end="url(#arw)"/>
+  <path class="conn" d="M680 380 H740" marker-end="url(#arw)"/>
+  <path class="conn" d="M740 450 H680" marker-end="url(#arw)"/>
+  <path class="conn" d="M530 668 V700" marker-end="url(#arw)"/>
+
+  <!-- Connector labels -->
+  <rect class="cap-box" x="538" y="158" width="44" height="20" rx="8"/>
+  <text class="cap-text" x="560" y="172">write</text>
+
+  <rect class="cap-box" x="334" y="206" width="44" height="20" rx="8"/>
+  <text class="cap-text" x="356" y="220">read</text>
+
+  <rect class="cap-box" x="334" y="254" width="44" height="20" rx="8"/>
+  <text class="cap-text" x="356" y="268">signals</text>
+
+  <rect class="cap-box" x="334" y="346" width="44" height="20" rx="8"/>
+  <text class="cap-text" x="356" y="360">read</text>
+
+  <rect class="cap-box" x="334" y="454" width="44" height="20" rx="8"/>
+  <text class="cap-text" x="356" y="468">write</text>
+
+  <rect class="cap-box" x="686" y="360" width="48" height="20" rx="8"/>
+  <text class="cap-text" x="710" y="374">orders</text>
+
+  <rect class="cap-box" x="686" y="454" width="48" height="20" rx="8"/>
+  <text class="cap-text" x="710" y="468">reports</text>
+
+  <rect class="cap-box" x="506" y="674" width="48" height="20" rx="8"/>
+  <text class="cap-text" x="530" y="688">state</text>
+
+  <text class="note" x="40" y="790">Hot path: no locks, no heap, no file I/O · Cross-host: TermLog → UdpLink → ReplicaLog</text>
+  <text class="note" x="40" y="808">Quote lites, depth, signals, and strategy reports broadcast once; a slow or dead seat never blocks the writer</text>
+</svg>

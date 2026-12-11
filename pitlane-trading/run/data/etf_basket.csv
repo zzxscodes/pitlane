@@ -1,0 +1,6 @@
+name=510050
+min_units=900000
+estimate_cash=120000
+name,qty,cash_sub,premium_ppm,discount_ppm,purchase_sub,redemption_sub,px,delivered,cross_market
+1,1000,1,10000,10000,0,0,105000,800,0
+2,200,2,0,0,400000,380000,200000,0,0

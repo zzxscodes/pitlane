@@ -1,0 +1,29 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Historical Parquet — pitlane API</title>
+<link rel="alternate" hreflang="zh" href="../zh/历史行情-parquet.html"/>
+<link rel="stylesheet" href="../assets/style.css"/>
+</head>
+<body>
+<div class="layout">
+  <aside class="side">
+    <div class="side-head">
+      <h1>pitlane API</h1>
+      <a class="lang" href="../zh/历史行情-parquet.html" hreflang="zh">中文</a>
+    </div>
+    <nav>
+      <a href="index.html">Overview</a><a href="architecture.html">Architecture</a><a href="historical-parquet.html" class="active">Historical Parquet</a><a href="console-screenshots.html">Console screenshots</a><a href="startup-configuration.html">Startup configuration</a><a href="open-a-shared-desk.html">Open a shared desk</a><a href="symbol-quote-yard.html">Symbol / quote yard</a><a href="publish-and-read.html">Publish and read</a><a href="run-the-session-loop.html">Run the session loop</a><a href="prepare-an-order.html">Prepare an order</a><a href="match-on-the-paper-venue.html">Match on the paper venue</a><a href="names-signals-and-the-counter.html">Names, signals, and the counter</a><a href="helpers.html">Helpers</a><a href="caller-owned-helpers.html">Caller-owned helpers</a><a href="frames-pacing-and-snapshots.html">Frames, pacing, and snapshots</a><a href="cycles-and-fixed-low-latency-tables.html">Cycles and fixed low-latency tables</a><a href="one-order-sheet.html">One order sheet</a><a href="research-and-a-caller-decision.html">Research and a caller decision</a><a href="a-price-window-a-slot-pool-and-two-charges.html">A price window, a slot pool, and two charges</a><a href="durable-state-snapshots-and-tail-evidence.html">Durable state, snapshots, and tail evidence</a><a href="research-grid-backtest-and-strategy-instances.html">Research grid, backtest, and strategy instances</a><a href="block-tape-and-c-abi.html">Block tape and C ABI</a><a href="ledger-rows-control-replies-algo-rungs-and-counter-orders.html">Ledger rows, control replies, algo rungs, and counter orders</a><a href="cross-host-consensus.html">Cross-host consensus</a><a href="web-console.html">Web console</a><a href="where-the-calls-live.html">Where the calls live</a>
+    </nav>
+  </aside>
+  <main class="main">
+    <div class="meta">Open a section from the left</div>
+    <h1>Historical Parquet</h1>
+<p><code>pitlane/study/parquet.hpp</code> provides the optional historical Parquet adapter: <code>parquet_available()</code>, <code>parquet_write_quotes</code> / <code>parquet_write_events</code>, <code>parquet_read_quote_meta</code> / <code>parquet_read_event_meta</code>, <code>parquet_load_quotes</code> / <code>parquet_load_events</code>, and time-filtered <code>parquet_read_quote_page</code> / <code>parquet_read_event_page</code>. Quote columns are <code>exch_us, local_us, name, bid_px, ask_px, last_px, bid_qty, ask_qty, last_qty, phase</code>; event columns are <code>exch_us, local_us, seq, id, px, qty, aux, aux2, aux3, aux4, name, kind, last, side, act</code>. Footer metadata stores <code>pitlane.format</code>, <code>pitlane.schema_version</code>, <code>pitlane.time_unit=us</code>, <code>pitlane.price_scale=10000</code>, <code>pitlane.instrument</code>, <code>pitlane.symbol</code>. The reader accepts <code>ts_event</code>/<code>ts_init</code>/<code>ts</code> aliases, normalizes nanosecond timestamps to microseconds and scales floating-point prices by 10000.</p>
+<p>The implementation lives in the separate <code>pitlane_parquet</code> static library (<code>PITLANE_PARQUET</code> CMake option, default ON, auto-detects Apache Arrow C++). When Arrow is absent a stub is linked and <code>parquet_available()</code> is false. This keeps Arrow headers and exception/RTTI settings out of the hot <code>-fno-exceptions -fno-rtti</code> core library. Conversion, CLI and console integration are documented in <code>pitlane-trading/README.md</code> and <code>doc/web-api.md</code>.</p>
+  </main>
+</div>
+</body>
+</html>
