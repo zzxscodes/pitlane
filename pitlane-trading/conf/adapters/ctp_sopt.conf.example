@@ -1,0 +1,27 @@
+# CTP 股票期权柜台配置。
+# 由系统 conf 的 adapter = ctp_sopt 选中，默认从系统 conf 同目录的
+# adapters/ctp_sopt.conf 读取；adapter_conf = FILE 可指定其他位置。
+#
+#   cp -n conf/adapters/ctp_sopt.conf.example conf/adapters/ctp_sopt.conf
+# 然后填 password，或 export PITLANE_CTP_PASSWORD=...
+#
+# 这里给出的是 CTP 股票期权测试前置，与期货 CTP 是两套独立端口。
+# 同一柜台有 114.94.128.1 与 140.206.34.161 两个互联网地址，可任选其一。
+broker_id = 7080
+investor_id = 9981507777
+password = P@ssw0rd
+
+app_id = client_O190412ZLT_1.3
+auth_code = 20190412ZLTO0001
+
+md_front = tcp://114.94.128.1:32723
+td_front = tcp://114.94.128.1:32725
+
+# 本地账本账号编号，规则与 ctp.conf 相同。
+# acct = 1
+
+# 股票期权没有夜盘，收盘后柜台会拒绝登录；catalog 回包通常不大。
+# catalog = 1
+# recover_cancel_orphans = 0
+# recover_orphan_grace_ms = 0
+# recover_timeout_ms = 15000

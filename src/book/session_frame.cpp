@@ -1,0 +1,547 @@
+#include "pitlane/book/session_frame.hpp"
+
+#include <cstdio>
+#include <cstring>
+#include <ctime>
+
+namespace pitlane {
+namespace {
+
+inline constexpr int32_t hms(int h, int m, int s = 0) noexcept {
+    return h * 3600 + m * 60 + s;
+}
+
+// Opening auction of the Shanghai and Shenzhen cash markets: 09:15 order entry,
+// cancels stop at 09:20, the match prints at 09:25 and the tape stays frozen
+// until 09:30.
+inline constexpr int32_t kCnAuctionBeg = hms(9, 15);
+inline constexpr int32_t kCnAuctionNoCancelBeg = hms(9, 20);
+inline constexpr int32_t kCnAuctionEnd = hms(9, 25);
+inline constexpr int32_t kCnOpen = hms(9, 30);
+inline constexpr int32_t kCnMorningEnd = hms(11, 30);
+inline constexpr int32_t kCnAfternoon = hms(13, 0);
+inline constexpr int32_t kCnCloseAuctionBeg = hms(14, 57);
+inline constexpr int32_t kCnClose = hms(15, 0);
+// STAR and ChiNext trade at a fixed price after the close, but only from 15:05;
+// the five minutes between the bell and that window take no orders.
+inline constexpr int32_t kCnAfterHoursBeg = hms(15, 5);
+inline constexpr int32_t kCnAfterHoursEnd = hms(15, 30);
+
+// Options on the cash ETFs open with the same auction but close continuously.
+inline constexpr int32_t kCnOptionClose = hms(15, 0);
+
+// Hong Kong: 09:00 input, 09:15 no-cancel, 09:20 frozen, 09:28 order input
+// without cancels, 09:30 continuous, 16:00 closing auction, 16:08 random close.
+inline constexpr int32_t kHkAuctionBeg = hms(9, 0);
+inline constexpr int32_t kHkNoCancelBeg = hms(9, 15);
+inline constexpr int32_t kHkFreezeBeg = hms(9, 20);
+inline constexpr int32_t kHkInputBeg = hms(9, 28);
+inline constexpr int32_t kHkOpen = hms(9, 30);
+inline constexpr int32_t kHkMorningEnd = hms(12, 0);
+inline constexpr int32_t kHkAfternoon = hms(13, 0);
+inline constexpr int32_t kHkCasBeg = hms(16, 0);
+inline constexpr int32_t kHkCasEnd = hms(16, 8);
+inline constexpr int32_t kHkRandomEnd = hms(16, 10);
+
+// Commodity futures: the day session opens with a five-minute auction, breaks
+// at 10:15 and 11:30, and closes at 15:00. The night session starts at 21:00.
+inline constexpr int32_t kFutAuctionBeg = hms(8, 55);
+inline constexpr int32_t kFutOpen = hms(9, 0);
+inline constexpr int32_t kFutBreak1 = hms(10, 15);
+inline constexpr int32_t kFutResume1 = hms(10, 30);
+inline constexpr int32_t kFutBreak2 = hms(11, 30);
+inline constexpr int32_t kFutResume2 = hms(13, 30);
+inline constexpr int32_t kFutClose = hms(15, 0);
+inline constexpr int32_t kNightOpen = hms(21, 0);
+
+// CFFEX index futures and treasury futures.
+inline constexpr int32_t kCffexAuctionBeg = hms(9, 25);
+inline constexpr int32_t kCffexOpen = hms(9, 30);
+inline constexpr int32_t kCffexBondClose = hms(15, 15);
+
+void push_span(SessionDay& d, int32_t begin, int32_t end, PhaseKind kind, uint8_t order, uint8_t cancel) noexcept {
+    if (d.n >= kPhaseCap || begin < 0 || end < 0 || begin == end)
+        return;
+    PhaseSpan& s = d.span[d.n++];
+    s.begin_sec = begin;
+    s.end_sec = end;
+    s.kind = kind;
+    s.order = order;
+    s.cancel = cancel;
+}
+
+void push_continuous(SessionDay& d, int32_t begin, int32_t end) noexcept {
+    push_span(d, begin, end, PhaseKind::Continuous, 1, 1);
+}
+
+void push_break(SessionDay& d, int32_t begin, int32_t end) noexcept {
+    push_span(d, begin, end, PhaseKind::Break, 0, 0);
+}
+
+// Lower-case ASCII copy of at most `cap - 1` characters.
+int lower_prefix(const char* code, char* out, int cap) noexcept {
+    out[0] = 0;
+    if (!code || cap < 2)
+        return 0;
+    int n = 0;
+    while (code[n] && n < cap - 1) {
+        const char c = code[n];
+        if (!((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z')))
+            break;
+        out[n] = static_cast<char>(c >= 'A' && c <= 'Z' ? c - 'A' + 'a' : c);
+        ++n;
+    }
+    out[n] = 0;
+    return n;
+}
+
+bool has_suffix(const char* s, const char* suffix) noexcept {
+    if (!s || !suffix)
+        return false;
+    const std::size_t n = std::strlen(s);
+    const std::size_t m = std::strlen(suffix);
+    return n >= m && std::strcmp(s + n - m, suffix) == 0;
+}
+
+bool code_starts(const char* code, const char* prefix) noexcept {
+    return code && prefix && std::strncmp(code, prefix, std::strlen(prefix)) == 0;
+}
+
+// Main-board ladder, or the STAR / ChiNext one with its fixed-price tail. A
+// Stock Connect code carries the same digits as its mainland listing, so the
+// prefix test works unchanged.
+SessionProfileSpec a_share_ladder(const char* code) noexcept {
+    SessionProfileSpec spec{};
+    if (code_starts(code, "688") || code_starts(code, "689") || code_starts(code, "300") ||
+        code_starts(code, "301")) {
+        spec.kind = SessionProfile::AStockAfterHours;
+    } else {
+        spec.kind = SessionProfile::AStock;
+    }
+    return spec;
+}
+
+bool in_list(const char* key, const char* const* list, int n) noexcept {
+    for (int i = 0; i < n; ++i) {
+        if (std::strcmp(key, list[i]) == 0)
+            return true;
+    }
+    return false;
+}
+
+// Night sessions of the Chinese commodity markets, keyed by product prefix.
+// The end time is on the next calendar day.
+inline constexpr int32_t kNightEnd0230 = hms(2, 30);
+inline constexpr int32_t kNightEnd0100 = hms(1, 0);
+inline constexpr int32_t kNightEnd2300 = hms(23, 0);
+
+const char* const kNight0230Products[] = {"au", "ag", "sc", "lu", "bc", "nr", "ec"};
+const char* const kNight0100Products[] = {"cu", "al", "zn", "pb", "ni", "sn", "ss", "ao", "ad"};
+const char* const kNight2300Products[] = {"rb", "hc", "i",  "j",  "jm", "bu", "fu", "sp", "ru", "br",
+                                          "l",  "v",  "pp", "eg", "eb", "ma", "ta", "pf", "pg", "sa",
+                                          "sr", "cf", "cy", "oi", "rm", "m",  "y",  "p",  "a",  "b",
+                                          "c",  "cs", "zc", "wh", "jr", "lr", "pm", "ri", "rs", "ur"};
+
+const char* const kCffexIndex[] = {"if", "ih", "ic", "im", "io", "mo", "ho"};
+const char* const kCffexBond[] = {"t", "tf", "ts", "tl"};
+
+int32_t night_close_of(const char* key) noexcept {
+    const int n0230 = static_cast<int>(sizeof kNight0230Products / sizeof kNight0230Products[0]);
+    const int n0100 = static_cast<int>(sizeof kNight0100Products / sizeof kNight0100Products[0]);
+    const int n2300 = static_cast<int>(sizeof kNight2300Products / sizeof kNight2300Products[0]);
+    if (in_list(key, kNight0230Products, n0230))
+        return kNightEnd0230;
+    if (in_list(key, kNight0100Products, n0100))
+        return kNightEnd0100;
+    if (in_list(key, kNight2300Products, n2300))
+        return kNightEnd2300;
+    return 0;
+}
+
+} // namespace
+
+const char* phase_kind_name(PhaseKind kind) noexcept {
+    switch (kind) {
+    case PhaseKind::PreOpen:
+        return "pre_open";
+    case PhaseKind::Auction:
+        return "auction";
+    case PhaseKind::AuctionNoCancel:
+        return "auction_nocancel";
+    case PhaseKind::Continuous:
+        return "continuous";
+    case PhaseKind::Break:
+        return "break";
+    case PhaseKind::CloseAuction:
+        return "close_auction";
+    case PhaseKind::AfterHours:
+        return "after_hours";
+    case PhaseKind::Closed:
+        return "closed";
+    }
+    return "closed";
+}
+
+PhaseKind phase_kind_from_name(const char* name) noexcept {
+    if (!name)
+        return PhaseKind::Closed;
+    if (std::strcmp(name, "pre_open") == 0)
+        return PhaseKind::PreOpen;
+    if (std::strcmp(name, "auction") == 0)
+        return PhaseKind::Auction;
+    if (std::strcmp(name, "auction_nocancel") == 0)
+        return PhaseKind::AuctionNoCancel;
+    if (std::strcmp(name, "continuous") == 0)
+        return PhaseKind::Continuous;
+    if (std::strcmp(name, "break") == 0)
+        return PhaseKind::Break;
+    if (std::strcmp(name, "close_auction") == 0)
+        return PhaseKind::CloseAuction;
+    if (std::strcmp(name, "after_hours") == 0)
+        return PhaseKind::AfterHours;
+    return PhaseKind::Closed;
+}
+
+SessionProfileSpec session_profile_for(const char* klass, const char* code) noexcept {
+    SessionProfileSpec spec{};
+    if (!klass)
+        return spec;
+    char key[8]{};
+    (void)lower_prefix(code, key, sizeof key);
+
+    // Stock Connect is the one place where the class alone is misleading: a
+    // Shanghai or Shenzhen share reached through the Hong Kong link is quoted
+    // and cleared as a Hong Kong instrument but still trades on the mainland
+    // session. The suffix decides, because the same name may be configured under
+    // either class depending on which gateway carries it.
+    if (has_suffix(code, ".HKSH") || has_suffix(code, ".HKSZ")) {
+        return a_share_ladder(code);
+    }
+
+    if (std::strcmp(klass, "hkstock") == 0) {
+        spec.kind = SessionProfile::HkStock;
+        return spec;
+    }
+    if (std::strcmp(klass, "usstock") == 0) {
+        spec.kind = SessionProfile::UsStock;
+        return spec;
+    }
+    if (std::strcmp(klass, "future") == 0 || std::strcmp(klass, "option") == 0) {
+        const bool listed_cash =
+            has_suffix(code, ".SH") || has_suffix(code, ".SZ") || has_suffix(code, ".SS") || has_suffix(code, ".BJ");
+        if (std::strcmp(klass, "option") == 0 && listed_cash) {
+            spec.kind = SessionProfile::CnOption;
+            return spec;
+        }
+        const int nIdx = static_cast<int>(sizeof kCffexIndex / sizeof kCffexIndex[0]);
+        const int nBond = static_cast<int>(sizeof kCffexBond / sizeof kCffexBond[0]);
+        if (in_list(key, kCffexIndex, nIdx)) {
+            spec.kind = SessionProfile::IndexFuture;
+            return spec;
+        }
+        if (in_list(key, kCffexBond, nBond)) {
+            spec.kind = SessionProfile::BondFuture;
+            return spec;
+        }
+        const int32_t close = night_close_of(key);
+        if (close > 0) {
+            spec.kind = SessionProfile::FutureNight;
+            spec.night_close_sec = close;
+        } else {
+            spec.kind = SessionProfile::FutureDay;
+        }
+        return spec;
+    }
+    if (std::strcmp(klass, "astock") == 0 || std::strcmp(klass, "etf") == 0 || std::strcmp(klass, "bond") == 0) {
+        return a_share_ladder(code);
+    }
+    return spec;
+}
+
+int session_profile_id(const SessionProfileSpec& spec, char* out, int cap) noexcept {
+    if (!out || cap <= 0)
+        return 0;
+    const char* base = "unknown";
+    switch (spec.kind) {
+    case SessionProfile::AStock:
+        base = "astock";
+        break;
+    case SessionProfile::AStockAfterHours:
+        base = "astock-ah";
+        break;
+    case SessionProfile::CnOption:
+        base = "cn-option";
+        break;
+    case SessionProfile::HkStock:
+        base = "hkstock";
+        break;
+    case SessionProfile::FutureDay:
+        base = "future";
+        break;
+    case SessionProfile::FutureNight:
+        base = "future-night";
+        break;
+    case SessionProfile::IndexFuture:
+        base = "index-future";
+        break;
+    case SessionProfile::BondFuture:
+        base = "bond-future";
+        break;
+    case SessionProfile::UsStock:
+        base = "us";
+        break;
+    case SessionProfile::Unknown:
+        break;
+    }
+    int n = 0;
+    if (spec.kind == SessionProfile::FutureNight) {
+        // Encode the night close so two products with different closes do not
+        // share one ladder row: future-night-2300, future-night-0230, ...
+        const int hours = spec.night_close_sec / 3600;
+        const int mins = (spec.night_close_sec % 3600) / 60;
+        n = std::snprintf(out, static_cast<std::size_t>(cap), "%s-%02d%02d", base, hours, mins);
+    } else {
+        n = std::snprintf(out, static_cast<std::size_t>(cap), "%s", base);
+    }
+    if (n < 0) {
+        out[0] = 0;
+        return 0;
+    }
+    return n < cap ? n : cap - 1;
+}
+
+bool session_profile_parse(const char* id, SessionProfileSpec& out) noexcept {
+    if (!id || !id[0])
+        return false;
+    SessionProfileSpec spec{};
+    if (std::strcmp(id, "astock") == 0)
+        spec.kind = SessionProfile::AStock;
+    else if (std::strcmp(id, "astock-ah") == 0)
+        spec.kind = SessionProfile::AStockAfterHours;
+    else if (std::strcmp(id, "cn-option") == 0)
+        spec.kind = SessionProfile::CnOption;
+    else if (std::strcmp(id, "hkstock") == 0)
+        spec.kind = SessionProfile::HkStock;
+    else if (std::strcmp(id, "future") == 0)
+        spec.kind = SessionProfile::FutureDay;
+    else if (std::strcmp(id, "index-future") == 0)
+        spec.kind = SessionProfile::IndexFuture;
+    else if (std::strcmp(id, "bond-future") == 0)
+        spec.kind = SessionProfile::BondFuture;
+    else if (std::strcmp(id, "us") == 0)
+        spec.kind = SessionProfile::UsStock;
+    else if (std::strncmp(id, "future-night-", 13) == 0) {
+        const char* p = id + 13;
+        if (std::strlen(p) != 4 || p[0] < '0' || p[0] > '9' || p[1] < '0' || p[1] > '9' || p[2] < '0' || p[2] > '9' ||
+            p[3] < '0' || p[3] > '9') {
+            return false;
+        }
+        const int h = (p[0] - '0') * 10 + (p[1] - '0');
+        const int m = (p[2] - '0') * 10 + (p[3] - '0');
+        if (h > 23 || m > 59)
+            return false;
+        spec.kind = SessionProfile::FutureNight;
+        spec.night_close_sec = h * 3600 + m * 60;
+    } else {
+        return false;
+    }
+    out = spec;
+    return true;
+}
+
+int session_day_build(int32_t ymd, const SessionProfileSpec& spec, const SessionCal& cal, SessionDay& out) noexcept {
+    out = SessionDay{};
+    if (!ymd_valid(ymd))
+        return -1;
+    out.ymd = ymd;
+    if (is_weekend(ymd) || (cal.closed && cal.closed->has(ymd)))
+        return 0;
+    const bool early = hk_half_day(ymd) || (cal.halfday && cal.halfday->has(ymd));
+
+    switch (spec.kind) {
+    case SessionProfile::Unknown:
+    case SessionProfile::UsStock:
+        // No ladder: the venue itself decides, so the frame never gates.
+        out.session = 1;
+        return 0;
+
+    case SessionProfile::AStock:
+    case SessionProfile::AStockAfterHours:
+        push_span(out, kCnAuctionBeg, kCnAuctionNoCancelBeg, PhaseKind::Auction, 1, 1);
+        push_span(out, kCnAuctionNoCancelBeg, kCnAuctionEnd, PhaseKind::AuctionNoCancel, 1, 0);
+        push_span(out, kCnAuctionEnd, kCnOpen, PhaseKind::PreOpen, 0, 0);
+        push_continuous(out, kCnOpen, kCnMorningEnd);
+        push_break(out, kCnMorningEnd, kCnAfternoon);
+        push_continuous(out, kCnAfternoon, kCnCloseAuctionBeg);
+        push_span(out, kCnCloseAuctionBeg, kCnClose, PhaseKind::CloseAuction, 1, 0);
+        if (spec.kind == SessionProfile::AStockAfterHours) {
+            push_span(out, kCnAfterHoursBeg, kCnAfterHoursEnd, PhaseKind::AfterHours, 1, 0);
+        }
+        break;
+
+    case SessionProfile::CnOption:
+        push_span(out, kCnAuctionBeg, kCnAuctionNoCancelBeg, PhaseKind::Auction, 1, 1);
+        push_span(out, kCnAuctionNoCancelBeg, kCnAuctionEnd, PhaseKind::AuctionNoCancel, 1, 0);
+        push_span(out, kCnAuctionEnd, kCnOpen, PhaseKind::PreOpen, 0, 0);
+        push_continuous(out, kCnOpen, kCnMorningEnd);
+        push_break(out, kCnMorningEnd, kCnAfternoon);
+        push_continuous(out, kCnAfternoon, kCnOptionClose);
+        break;
+
+    case SessionProfile::HkStock: {
+        push_span(out, kHkAuctionBeg, kHkNoCancelBeg, PhaseKind::Auction, 1, 1);
+        push_span(out, kHkNoCancelBeg, kHkFreezeBeg, PhaseKind::AuctionNoCancel, 1, 0);
+        push_span(out, kHkFreezeBeg, kHkInputBeg, PhaseKind::PreOpen, 0, 0);
+        push_span(out, kHkInputBeg, kHkOpen, PhaseKind::AuctionNoCancel, 1, 0);
+        push_continuous(out, kHkOpen, kHkMorningEnd);
+        if (early) {
+            // Christmas Eve, New Year's Eve and the Lunar New Year eve stop
+            // at noon: no afternoon session and no closing auction.
+            out.half = 1;
+            break;
+        }
+        push_break(out, kHkMorningEnd, kHkAfternoon);
+        push_continuous(out, kHkAfternoon, kHkCasBeg);
+        push_span(out, kHkCasBeg, kHkCasEnd, PhaseKind::CloseAuction, 1, 0);
+        push_span(out, kHkCasEnd, kHkRandomEnd, PhaseKind::PreOpen, 0, 0);
+        break;
+    }
+
+    case SessionProfile::FutureDay:
+    case SessionProfile::FutureNight:
+        if (spec.kind == SessionProfile::FutureNight && spec.night_close_sec > 0) {
+            push_continuous(out, kNightOpen, spec.night_close_sec);
+        }
+        push_span(out, kFutAuctionBeg, kFutOpen, PhaseKind::Auction, 1, 0);
+        push_continuous(out, kFutOpen, kFutBreak1);
+        push_break(out, kFutBreak1, kFutResume1);
+        push_continuous(out, kFutResume1, kFutBreak2);
+        push_break(out, kFutBreak2, kFutResume2);
+        push_continuous(out, kFutResume2, kFutClose);
+        break;
+
+    case SessionProfile::IndexFuture:
+    case SessionProfile::BondFuture: {
+        push_span(out, kCffexAuctionBeg, kCffexOpen, PhaseKind::Auction, 1, 0);
+        push_continuous(out, kCffexOpen, kCnMorningEnd);
+        push_break(out, kCnMorningEnd, kCnAfternoon);
+        const int32_t close = spec.kind == SessionProfile::BondFuture ? kCffexBondClose : kCnClose;
+        push_continuous(out, kCnAfternoon, close);
+        break;
+    }
+    }
+    out.session = out.n > 0 ? 1 : 0;
+    return out.n;
+}
+
+int session_day_build(int32_t ymd, const SessionProfileSpec& spec, const ClosedDays* closed, SessionDay& out) noexcept {
+    SessionCal cal{};
+    cal.closed = closed;
+    return session_day_build(ymd, spec, cal, out);
+}
+
+const PhaseSpan* session_phase_at(const SessionDay& day, int32_t sec) noexcept {
+    if (sec < 0 || sec >= kSecPerDay)
+        return nullptr;
+    for (int i = 0; i < day.n; ++i) {
+        const PhaseSpan& s = day.span[i];
+        if (s.begin_sec < s.end_sec) {
+            if (sec >= s.begin_sec && sec < s.end_sec)
+                return &s;
+        } else if (sec >= s.begin_sec) {
+            return &s;
+        }
+    }
+    return nullptr;
+}
+
+const PhaseSpan* session_phase_lookup(const SessionDay& prev, const SessionDay& day, int32_t sec) noexcept {
+    if (const PhaseSpan* s = session_phase_at(day, sec))
+        return s;
+    // Nothing matched in today's own spans: the early-morning tail of a night
+    // session belongs to the frame that began yesterday evening.
+    for (int i = 0; i < prev.n; ++i) {
+        const PhaseSpan& s = prev.span[i];
+        if (s.begin_sec >= s.end_sec && sec < s.end_sec)
+            return &s;
+    }
+    return nullptr;
+}
+
+int session_next_begin(const SessionDay& day, int32_t sec) noexcept {
+    int best = -1;
+    for (int i = 0; i < day.n; ++i) {
+        const int32_t b = day.span[i].begin_sec;
+        if (b > sec && (best < 0 || b < best))
+            best = b;
+    }
+    return best;
+}
+
+int session_span_remaining(const PhaseSpan& span, int32_t sec) noexcept {
+    if (span.begin_sec < span.end_sec) {
+        if (sec < span.begin_sec || sec >= span.end_sec)
+            return 0;
+        return span.end_sec - sec;
+    }
+    if (sec >= span.begin_sec)
+        return kSecPerDay - sec + span.end_sec;
+    if (sec < span.end_sec)
+        return span.end_sec - sec;
+    return 0;
+}
+
+bool session_day_open(const SessionDay& day) noexcept {
+    for (int i = 0; i < day.n; ++i) {
+        const PhaseSpan& s = day.span[i];
+        if (s.order || s.cancel)
+            return true;
+    }
+    return false;
+}
+
+bool session_clock(int64_t unix_us, int32_t& ymd, int32_t& sec) noexcept {
+    const time_t t = static_cast<time_t>(unix_us / 1000000);
+    std::tm tm{};
+    if (!localtime_r(&t, &tm))
+        return false;
+    ymd = (tm.tm_year + 1900) * 10000 + (tm.tm_mon + 1) * 100 + tm.tm_mday;
+    sec = tm.tm_hour * 3600 + tm.tm_min * 60 + tm.tm_sec;
+    return true;
+}
+
+int64_t session_stamp_us(int32_t ymd, int32_t sec) noexcept {
+    if (!ymd_valid(ymd) || sec < 0 || sec >= kSecPerDay)
+        return 0;
+    std::tm tm{};
+    tm.tm_year = ymd / 10000 - 1900;
+    tm.tm_mon = (ymd / 100) % 100 - 1;
+    tm.tm_mday = ymd % 100;
+    tm.tm_hour = sec / 3600;
+    tm.tm_min = (sec / 60) % 60;
+    tm.tm_sec = sec % 60;
+    tm.tm_isdst = -1;
+    const time_t t = mktime(&tm);
+    if (t == static_cast<time_t>(-1))
+        return 0;
+    return static_cast<int64_t>(t) * 1000000;
+}
+
+bool hk_half_day(int32_t ymd) noexcept {
+    if (!ymd_valid(ymd))
+        return false;
+    const int mmdd = ymd % 10000;
+    // Christmas Eve and New Year's Eve are fixed; the Lunar New Year eve moves
+    // with the lunar calendar, so only the recent years are listed and
+    // run/calendar.conf carries the rest.
+    if (mmdd == 1224 || mmdd == 1231)
+        return true;
+    static constexpr int32_t kLnyEve[] = {20230120, 20240209, 20250128, 20260216, 20270205, 20280125};
+    for (const int32_t d : kLnyEve) {
+        if (d == ymd)
+            return true;
+    }
+    return false;
+}
+
+} // namespace pitlane

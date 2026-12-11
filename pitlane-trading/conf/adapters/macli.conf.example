@@ -1,0 +1,46 @@
+# 金证 maCli 股票柜台配置。
+# 系统 conf 写 adapter = macli；本文件默认放 conf/adapters/macli.conf。
+#
+#   cp -n conf/adapters/macli.conf.example conf/adapters/macli.conf
+#   export PITLANE_MACLI_AUTH=123321   # 或直接把 auth_data 写在这里
+#
+# 股票代码支持 600000.SH / 000001.SZ，也可写裸代码由前缀推断交易所。
+
+server_ip = 113.96.40.99
+server_port = 41000
+channel = R
+
+# 普通户资金账号与认证数据
+account = 800050141867
+auth_data = 123321
+mark_info = pitlane
+
+# 另一个测试账户（国信普通户），当前不可登录时可切换：
+# server_ip = 61.142.2.99
+# server_port = 41000
+# channel = 0
+# account = 110004001099
+# auth_data = 111111
+
+# 行情默认与交易共用前置；独立行情前置时填 md_ip / md_port。
+# md_ip = 113.96.40.99
+# md_port = 41000
+
+# 行情主题与过滤条件。不同柜台主题名可能不同，按柜台文档填写；
+# 过滤条件里可用 %s 代入股票代码。
+md_topic = MKT
+md_filter = %s
+md_channel =
+
+# 交易板块兜底：登录回报会覆盖。
+stkbd_sh = 10
+stkbd_sz = 00
+
+# 本地账本账号编号
+# acct = 1
+
+# 股票没有 CTP 那种夜盘结算确认；对账默认开启只记录不撤单。
+# recover_cancel_orphans = 0
+# recover_orphan_grace_ms = 0
+# recover_timeout_ms = 15000
+# catalog = 0

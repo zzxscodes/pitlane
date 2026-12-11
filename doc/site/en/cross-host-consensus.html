@@ -1,0 +1,31 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="utf-8"/>
+<meta name="viewport" content="width=device-width, initial-scale=1"/>
+<title>Cross-host consensus — pitlane API</title>
+<link rel="alternate" hreflang="zh" href="../zh/跨机共识.html"/>
+<link rel="stylesheet" href="../assets/style.css"/>
+</head>
+<body>
+<div class="layout">
+  <aside class="side">
+    <div class="side-head">
+      <h1>pitlane API</h1>
+      <a class="lang" href="../zh/跨机共识.html" hreflang="zh">中文</a>
+    </div>
+    <nav>
+      <a href="index.html">Overview</a><a href="architecture.html">Architecture</a><a href="console-screenshots.html">Console screenshots</a><a href="startup-configuration.html">Startup configuration</a><a href="open-a-shared-desk.html">Open a shared desk</a><a href="symbol-quote-yard.html">Symbol / quote yard</a><a href="publish-and-read.html">Publish and read</a><a href="run-the-session-loop.html">Run the session loop</a><a href="prepare-an-order.html">Prepare an order</a><a href="match-on-the-paper-venue.html">Match on the paper venue</a><a href="names-signals-and-the-counter.html">Names, signals, and the counter</a><a href="helpers.html">Helpers</a><a href="caller-owned-helpers.html">Caller-owned helpers</a><a href="frames-pacing-and-snapshots.html">Frames, pacing, and snapshots</a><a href="cycles-and-fixed-low-latency-tables.html">Cycles and fixed low-latency tables</a><a href="one-order-sheet.html">One order sheet</a><a href="research-and-a-caller-decision.html">Research and a caller decision</a><a href="a-price-window-a-slot-pool-and-two-charges.html">A price window, a slot pool, and two charges</a><a href="durable-state-snapshots-and-tail-evidence.html">Durable state, snapshots, and tail evidence</a><a href="research-grid-backtest-and-strategy-instances.html">Research grid, backtest, and strategy instances</a><a href="block-tape-and-c-abi.html">Block tape and C ABI</a><a href="ledger-rows-control-replies-algo-rungs-and-counter-orders.html">Ledger rows, control replies, algo rungs, and counter orders</a><a href="cross-host-consensus.html" class="active">Cross-host consensus</a><a href="web-console.html">Web console</a><a href="where-the-calls-live.html">Where the calls live</a>
+    </nav>
+  </aside>
+  <main class="main">
+    <div class="meta">Open a section from the left</div>
+    <h1>Cross-host consensus</h1>
+<p><code>cluster/proto.hpp</code> defines the fixed frames and replicated-entry layout: a 24-byte header with magic, version, sender, length, and CRC32C, followed by one of <code>VoteReq</code>, <code>VoteRsp</code>, <code>AppendReq</code> (up to six entries), <code>AppendRsp</code>, <code>Submit</code>, <code>SubmitRsp</code>, or a quote body. An <code>Entry</code> is a fixed 216-byte slot with a kind (<code>Noop</code>, <code>Intent</code>, <code>Report</code>, <code>Control</code>, <code>Seat</code>, <code>Sub</code>, <code>Catalog</code>, <code>Epoch</code>) and up to 192 payload bytes. <code>pack_msg</code> / <code>unpack_msg</code> reject a bad magic, version, length, or CRC before touching caller state.</p>
+<p><code>cluster/raft.hpp</code> is the fixed-capacity Raft core (<code>Raft&lt;MaxEntries&gt;</code>). The caller drives it: <code>tick(now_us)</code> starts elections and heartbeats, <code>poll_out(Out&amp;)</code> drains one packed frame, <code>on_datagram</code> feeds a received frame back, and <code>submit(kind, data, len, now_us)</code> appends on the leader. A leader commits an index once a majority of <code>nodes()</code> has stored it; each node applies committed entries exactly once through the apply sink. <code>restore_meta</code> / <code>restore_entry</code> load durable state; <code>compact(index)</code> drops an applied prefix while keeping the tail index. The core allocates nothing after <code>init</code> and never opens a socket.</p>
+<p><code>cluster/transport.hpp</code> is <code>UdpMesh</code>: one non-blocking socket for every peer, with a source-address check against the configured peer for the sender named in the header. <code>pitlane-trading/cluster/aeron_mesh.hpp</code> provides the optional Aeron client with the same send/receive shape; <code>transport = aeron</code> selects it in the cluster conf. <code>cluster/wal.hpp</code> is <code>Wal</code>: a CRC-checked append-only entry file plus a 32-byte term/vote record. A conflicting append rewinds the file to the replaced index, so a restart never replays entries Raft had overwritten.</p>
+<p>The daemon in <code>pitlane-trading/cluster/daemon.hpp</code> owns one <code>Raft</code>, one <code>Wal</code>, and one <code>UdpMesh</code>. It reads the desk edges its <code>ClusterCfg</code> marks as <code>*_in</code>, submits each record (or forwards a <code>Submit</code> to the leader when this node is a follower), and publishes committed <code>Intent</code>, <code>Report</code>, and <code>Sub</code> entries into the local desk or shared block. Quotes use the separate <code>Quote</code> datagram and skip the log. <code>--cluster FILE</code> on <code>pitlane_trading</code> selects the reader masks: a local peer keeps the in-process reader bit, a remote peer uses reader bit 4.</p>
+  </main>
+</div>
+</body>
+</html>
