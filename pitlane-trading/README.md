@@ -6,14 +6,12 @@ It is the runnable program of the pitlane tree and also an independent CMake pro
 
 ## Console
 
-Every panel reads the same rings, books, and strategy slots the C++ calls use; manual tickets and strategy orders share one `Rms` → `Oms` → `Pms` chain. The console uses a multi-system shell: there is no global system dropdown, header system pills only show status, the Systems tab is a unified operations wall, and every other tab shows one unified view: merged cross-system data, trading actions routed by account/counter/product, and globally synchronized reference/monitor/risk configuration; the ops page can hot-add/update gateway pairs or add/change role processes without restarting the host. Frames from a dual-system run with a finished research grid, a finished block-tape backtest, and a loaded block tape:
+Every panel reads the same rings, books, and strategy slots the C++ calls use; manual tickets and strategy orders share one `Rms` → `Oms` → `Pms` chain. The console uses a multi-system shell: there is no global system dropdown, header system pills only show status, the Systems tab is a unified operations wall, and every other tab shows one unified view: merged cross-system data, trading actions routed by account/counter/product, and globally synchronized reference/monitor/risk configuration; the ops page can hot-add/update gateway pairs or add/change role processes without restarting the host. Key frames from a single-host live run (systems overview, ops, trade, research):
 
-| Strategies | Research |
+| Systems overview | Ops |
 | --- | --- |
-| ![Strategies tab](../doc/images/console-strategies-en.jpg) | ![Research tab](../doc/images/console-research-en.jpg) |
-| ![Backtest tab](../doc/images/console-backtest-en.jpg) | ![Data tab](../doc/images/console-data-en.jpg) |
-| ![Ops tab](../doc/images/console-ops-en.jpg) | ![Trade tab](../doc/images/console-trade-en.jpg) |
-| ![Products tab](../doc/images/console-product-en.jpg) | ![Credit product class](../doc/images/console-credit-en.jpg) |
+| ![Systems overview](../doc/images/console-systems-en.jpg) | ![Ops tab](../doc/images/console-ops-en.jpg) |
+| ![Trade tab](../doc/images/console-trade-20261226-en.jpg) | ![Research tab](../doc/images/console-research-en.jpg) |
 
 ## Unified strategy performance and charts
 
@@ -46,8 +44,6 @@ The top of the Data tab adds quote, trade, and order quality checks (`GET /api/d
 The Clearing tab adds clearing tasks, the final report, settlement-detail/custody reconciliation, ETF creation/redemption expansion, and account-day fee split: `GET/POST /api/clearing/task` manages daily/realsub boards (the five-step `import/clear/eval/verify/report` state machine, step masks, date/trader/product/strategy/account/symbol filters, failure mask, cancel, and a fixed 16-slot history); `GET /api/clearing/report` builds the final report from settled days (NAV change, YTD, settle/close PnL, cumulative PnL, cumulative NAV, current/historical max drawdown, product scale, warning/stop distance, CSV export); `POST /api/clearing/statement` parses multi-broker settlement details and custody valuation, including A/B class shares and unit NAV; `POST /api/clearing/etf` expands a basket (`cash_sub` 0 forbid / 1 allow / 2 must / 3 refund, estimate cash on T, next-day cash difference, same-market shortfall as T cash-sub plus T+2 cover, cross-market cash at the component mark with premium/discount, transfer fee 250 ppm of delivered quantity); `POST /api/clearing/fee-split` allocates an account-day fee total across symbols by amount, then quantity. The cores are `clear/task.hpp`, `clear/report_pack.hpp`, `clear/statement_detail.hpp`, `clear/etf_pr.hpp`, and `clear/fee_split.hpp`.
 
 The Following tab reads `run/following.conf` (`mode` is `quantity/weight/assigned/trade_record`, `scale` is `fixed/long_mv/gross_mv/fund_share`, `mark_mode` is `close/open/preclose/twap/vwap`, `source` is `conf` or `book`, with positions, targets, fills, marks, minute bars, and model/live NAV points) and uses `GET/POST /api/following` to show trade-record PnL (weighted average cost, buy/sell/holding/cost/floating legs, local and base currency, return ppm) plus merged model-versus-live NAV reports (daily alignment, daily/cumulative gaps, monthly returns, tracking error, current/real-time drawdowns, win days, CSV export). TWAP is the mean of the last `nmin` closes; VWAP is turnover over volume. Live-book source overlays clearing positions and sizes the scale from long or gross market value. The core lives in `clear/follow_report.hpp`.
-
-![Following tab](../doc/images/console-follow-en.jpg)
 
 ## Layout
 
@@ -961,11 +957,6 @@ cd pitlane-trading
 ```
 
 Open `http://127.0.0.1:8080/` and log in. The login form also picks the mode:
-
-| Trade | Products |
-| --- | --- |
-| ![Trade tab](../doc/images/console-trade-en.jpg) | ![Products tab](../doc/images/console-product-en.jpg) |
-| ![Risk tab](../doc/images/console-risk-en.jpg) | ![Clearing tab](../doc/images/console-clear-en.jpg) |
 
 - `test` — the `tape`/`paper` gateways and the accounts tagged `test`. This is
   what `pitlane-trading` runs.

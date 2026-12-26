@@ -131,6 +131,7 @@ inline uint32_t fed_required_perm(const char* method, const char* rest, const ch
     if (pre("/api/alarms")) return pitlane::kPermRiskView;
     if (pre("/api/risk")) return post ? pitlane::kPermRiskControl : pitlane::kPermRiskView;
     if (pre("/api/ledger") || pre("/api/host/health")) return pitlane::kPermRiskView;
+    if (pre("/api/ops/attention")) return pitlane::kPermOpsView;
     if (pre("/api/monitor/bands") || pre("/api/monitor/history") || pre("/api/monitor/export"))
         return pitlane::kPermRiskView;
     if (pre("/api/monitor/conf")) return post ? pitlane::kPermGateway : pitlane::kPermOpsView;

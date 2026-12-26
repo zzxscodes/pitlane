@@ -25,12 +25,12 @@ cmake -S pitlane-trading -B build-trading && cmake --build build-trading -j
 
 ### Web console
 
-One console page covers several independent trading centers: on-demand quotes and ten-level order books, cross-market spreads, strategies/research/backtests, data quality, minute bars, daily scoring and multi-source fusion, trading/algorithms/portfolio/credit/risk, clearing tasks, ETF expansion, fee split and final reports with reconciliation, strategy following, operations, and accounts; multi-system data is merged, trading and configuration route and synchronize by account/counter/product, and operations can hot-add/update gateway pairs and role processes at runtime. The shell is `pitlane-trading/client/index.html`; full features, configuration, and all screenshots are in `pitlane-trading/README.md`, `doc/API.md`, and `doc/site/en/`.
+One console page covers several independent trading centers: on-demand quotes and ten-level order books, cross-market spreads, strategies/research/backtests, data quality, minute bars, daily scoring and multi-source fusion, trading/algorithms/portfolio/credit/risk, clearing tasks, ETF expansion, fee split and final reports with reconciliation, strategy following, operations, and accounts; multi-system data is merged, trading and configuration route and synchronize by account/counter/product, and operations can hot-add/update gateway pairs and role processes at runtime. The shell is `pitlane-trading/client/index.html`; full features, configuration, and key screenshots are in `pitlane-trading/README.md`, `doc/API.md`, and `doc/site/en/`.
 
-| Trade | Products |
+| Trade | Systems overview |
 | --- | --- |
-| ![Trade tab](doc/images/console-trade-en.jpg) | ![Products tab](doc/images/console-product-en.jpg) |
-| ![Operations tab](doc/images/console-ops-en.jpg) | ![Multi-system operations wall](doc/images/console-systems-en.jpg) |
+| ![Trade tab](doc/images/console-trade-20261226-en.jpg) | ![Systems overview](doc/images/console-systems-en.jpg) |
+| ![Operations tab](doc/images/console-ops-en.jpg) | ![Research tab](doc/images/console-research-en.jpg) |
 
 The call guide is `doc/API.md` and the request reference is `doc/web-api.md`. The sidebar site lives in `doc/site/en/`: open it locally, from the installed `share/doc/pitlane/site/en/`, or on GitHub Pages (opening the HTML under `github.com/.../blob/...` shows source only). After a library change, update the guides and run `python3 doc/gen_site.py`; the docs CI job reruns the generator and fails on any `doc/site` diff, including the screenshots referenced from `doc/images`.
 

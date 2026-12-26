@@ -21,42 +21,18 @@
   <main class="main">
     <div class="meta">从左侧打开一节</div>
     <h1>控制台截图</h1>
-<p><code>pitlane-trading</code> 的网页控制台（<code>pitlane-trading/client/index.html</code>）采用多系统外壳，直接读写下文所述的各种环、簿与策略槽位：没有全局系统下拉选择器，头部系统胶囊展示各系统状态并可聚焦，“系统”页是统一运维墙，其余每个页签只嵌入一份跨系统统一视图（<code>legacy.html?embed=1&amp;unified=1</code>），前端合并行情/账户/订单/持仓/清算/进程数据并按账户/柜台/产品把操作路由到所属系统，参考表/监控/风控限额统一同步到所有系统；远端系统按当前 live/test 登录模式过滤。以下截图取自 2026-12-18/19 双系统复核：主系统并行运行 XTP/CTP 四个实盘网关（CTP 正常盘中前置 30011/30001）与四个直连分片进程，第二套系统运行 paper 直连分片网关，涵盖 A/H 跨市比价、交易订单簿、带类别选择器的品种交易页、算法与组合页、两融、风控、带日终流水线与持仓核对的清算页、多系统运维墙、账号、策略、研究、回测与数据各页。策略页截图更新为 2026-12-19 的双系统统一策略表现校验：一个单进程 paper 控制台（4 个进程内策略，含配对）与一套多进程 paper 策略席位（3 个 <code>seatN</code>）合并展示，含 KPI、指标与对比模式切换、图例勾选显隐、全部策略对比图、选中策略盈亏分解图、元/ppm 格式化与表格内走势线。研究与回测页截图于 2026-12-23 更新：研究页展示样本外（最后 30%）的 N/RankIC/Score 卡片，回测页新增 Sortino、Calmar 与买入持有基准收益指标。</p>
+<p><code>pitlane-trading</code> 的网页控制台（<code>pitlane-trading/client/index.html</code>）采用多系统外壳，直接读写下文所述的各种环、簿与策略槽位：没有全局系统下拉选择器，头部系统胶囊展示各系统状态并可聚焦，“系统”页是统一运维墙，其余每个页签只嵌入一份跨系统统一视图（<code>legacy.html?embed=1&amp;unified=1</code>），前端合并行情/账户/订单/持仓/清算/进程数据并按账户/柜台/产品把操作路由到所属系统，参考表/监控/风控限额统一同步到所有系统；远端系统按当前 live/test 登录模式过滤。以下为 2026-12-26 单机实盘运行的关键页面截图（已去除各页签重复的状态条，系统页展示由告警、角色心跳与主机健康汇总出的待处理事项）：</p>
 <table><thead><tr>
-<th>策略</th>
-<th>研究</th>
+<th>系统总览</th>
+<th>运维</th>
 </tr></thead><tbody>
 <tr>
-<td><img src="../images/console-strategies-zh.jpg" alt="策略页"/></td>
-<td><img src="../images/console-research-zh.jpg" alt="研究页"/></td>
-</tr>
-<tr>
-<td><img src="../images/console-backtest-zh.jpg" alt="回测页"/></td>
-<td><img src="../images/console-data-zh.jpg" alt="数据页"/></td>
-</tr>
-<tr>
+<td><img src="../images/console-systems-zh.jpg" alt="系统总览页"/></td>
 <td><img src="../images/console-ops-zh.jpg" alt="运维页"/></td>
-<td><img src="../images/console-risk-zh.jpg" alt="风控页"/></td>
 </tr>
 <tr>
-<td><img src="../images/console-clear-zh.jpg" alt="清算页"/></td>
-<td><img src="../images/console-account-zh.jpg" alt="账号页"/></td>
-</tr>
-<tr>
-<td><img src="../images/console-product-zh.jpg" alt="品种交易页"/></td>
-<td><img src="../images/console-credit-zh.jpg" alt="品种交易页·两融品类"/></td>
-</tr>
-<tr>
-<td><img src="../images/console-algo-zh.jpg" alt="算法页"/></td>
-<td><img src="../images/console-portfolio-zh.jpg" alt="组合页"/></td>
-</tr>
-<tr>
-<td><img src="../images/console-ah-zh.jpg" alt="跨市页"/></td>
-<td><img src="../images/console-systems-zh.jpg" alt="多系统运维墙"/></td>
-</tr>
-<tr>
-<td><img src="../images/console-follow-zh.jpg" alt="跟随页"/></td>
-<td></td>
+<td><img src="../images/console-trade-20261226-zh.jpg" alt="交易页"/></td>
+<td><img src="../images/console-research-zh.jpg" alt="研究页"/></td>
 </tr>
 </tbody></table>
 <p>数据页除块式 tape 查看外，还提供行情/成交/委托质量检查、清洗导出、带会场时段的分钟线、分钟完整度、日频打分、多源融合与数据文件新鲜度检查；清算页包含清算任务、终表、结算明细/托管对账（含 A/B 类字段）、ETF 申赎展开与账户日费用拆分；跟随页展示交易记录盈亏，支持收盘/开盘/昨收/TWAP/VWAP 估值、实盘持仓与动态规模，以及模型/实盘净值合并报告。</p>

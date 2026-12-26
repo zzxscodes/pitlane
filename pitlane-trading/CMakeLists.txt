@@ -328,6 +328,18 @@ if(PITLANE_TRADING_BUILD_TESTS AND BUILD_TESTING)
     add_test(NAME trading_option_exercise COMMAND pitlane_trading_test_option_exercise)
     set_tests_properties(trading_option_exercise PROPERTIES RUN_SERIAL TRUE)
 
+    # Console operator attention: exhaustive per-category grids, randomized
+    # mixed inputs and ranked output invariants against a reference model.
+    add_executable(pitlane_trading_test_ops_attention tests/ops_attention_check.cpp)
+    target_link_libraries(pitlane_trading_test_ops_attention PRIVATE pitlane_trading_core)
+    target_include_directories(pitlane_trading_test_ops_attention PRIVATE ${CMAKE_CURRENT_SOURCE_DIR})
+    set_target_properties(pitlane_trading_test_ops_attention PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}")
+    target_compile_options(pitlane_trading_test_ops_attention PRIVATE ${PITLANE_TRADING_FLAGS})
+    pitlane_trading_pgo(pitlane_trading_test_ops_attention)
+    add_test(NAME trading_ops_attention COMMAND pitlane_trading_test_ops_attention)
+    set_tests_properties(trading_ops_attention PROPERTIES RUN_SERIAL TRUE)
+
     # Bounded model checks for core state machines: RMS rules, L3 order book,
     # FanRing backpressure/ack, BroadcastRing reader cursors.
     add_executable(pitlane_trading_test_formal_verify tests/formal_verify_check.cpp)

@@ -21,42 +21,18 @@
   <main class="main">
     <div class="meta">Open a section from the left</div>
     <h1>Console screenshots</h1>
-<p>The web console in <code>pitlane-trading</code> (<code>pitlane-trading/client/index.html</code>) uses a multi-system shell over the same rings, books, and strategy slots the C++ calls use below: there is no global system dropdown, header system pills show status and focus, the Systems tab is a unified operations wall, and every other tab embeds one unified cross-system view (<code>legacy.html?embed=1&amp;unified=1</code>) that merges quotes/accounts/orders/positions/clearing/processes and routes actions by account/counter/product, synchronizing reference/monitor/risk-limit writes to every system; remote systems are filtered by the current live/test login mode. These frames come from the 2026-12-18/19 dual-system recheck: the main system runs the XTP/CTP four live gateways together (CTP on the normal intraday front 30011/30001) with four direct-shard processes, and the second <code>paper</code> system runs paper direct-shard gateways, covering the A/H cross-market panel, trade blotter, the products workspace with its class selector, algorithm and portfolio tabs, margin/credit, risk, clearing with its day-end pipeline and position check, the multi-system operations wall, accounts, strategies, research, backtest, and data. The Strategies tab frame was updated on 2026-12-19 from a unified strategy-performance validation: one single-process paper console (four in-process strategies including a pair) and one multi-process paper seat set (three <code>seatN</code> seats) merged into KPI cards, a metric selector plus raw/normalized comparison mode, legend show/hide checkboxes, an all-strategies comparison chart, a selected-strategy PnL breakdown chart, CNY/ppm formatting, and per-row sparklines. The Research and Backtest frames were refreshed on 2026-12-23: the Research tab shows the out-of-sample (last 30%) N/RankIC/Score card, and the Backtest tab adds Sortino, Calmar, and buy-and-hold benchmark return metrics.</p>
+<p>The web console in <code>pitlane-trading</code> (<code>pitlane-trading/client/index.html</code>) uses a multi-system shell over the same rings, books, and strategy slots the C++ calls use below: there is no global system dropdown, header system pills show status and focus, the Systems tab is a unified operations wall, and every other tab embeds one unified cross-system view (<code>legacy.html?embed=1&amp;unified=1</code>) that merges quotes/accounts/orders/positions/clearing/processes and routes actions by account/counter/product, synchronizing reference/monitor/risk-limit writes to every system; remote systems are filtered by the current live/test login mode. These are the key frames from a 2026-12-26 single-host live run (the redundant per-tab status strips are gone, and the Systems tab summarizes alarms, role heartbeats, and host health as operator attention items):</p>
 <table><thead><tr>
-<th>Strategies</th>
-<th>Research</th>
+<th>Systems overview</th>
+<th>Ops</th>
 </tr></thead><tbody>
 <tr>
-<td><img src="../images/console-strategies-en.jpg" alt="Strategies tab"/></td>
-<td><img src="../images/console-research-en.jpg" alt="Research tab"/></td>
-</tr>
-<tr>
-<td><img src="../images/console-backtest-en.jpg" alt="Backtest tab"/></td>
-<td><img src="../images/console-data-en.jpg" alt="Data tab"/></td>
-</tr>
-<tr>
+<td><img src="../images/console-systems-en.jpg" alt="Systems overview"/></td>
 <td><img src="../images/console-ops-en.jpg" alt="Ops tab"/></td>
-<td><img src="../images/console-risk-en.jpg" alt="Risk tab"/></td>
 </tr>
 <tr>
-<td><img src="../images/console-clear-en.jpg" alt="Clearing tab"/></td>
-<td><img src="../images/console-account-en.jpg" alt="Accounts tab"/></td>
-</tr>
-<tr>
-<td><img src="../images/console-product-en.jpg" alt="Products tab"/></td>
-<td><img src="../images/console-credit-en.jpg" alt="Products tab - margin/credit class"/></td>
-</tr>
-<tr>
-<td><img src="../images/console-algo-en.jpg" alt="Algorithm tab"/></td>
-<td><img src="../images/console-portfolio-en.jpg" alt="Portfolio tab"/></td>
-</tr>
-<tr>
-<td><img src="../images/console-ah-en.jpg" alt="Cross-market tab"/></td>
-<td><img src="../images/console-systems-en.jpg" alt="Multi-system operations wall"/></td>
-</tr>
-<tr>
-<td><img src="../images/console-follow-en.jpg" alt="Following tab"/></td>
-<td></td>
+<td><img src="../images/console-trade-20261226-en.jpg" alt="Trade tab"/></td>
+<td><img src="../images/console-research-en.jpg" alt="Research tab"/></td>
 </tr>
 </tbody></table>
 <p>The Data tab adds quote/trade/order quality checks, cleaned CSV export, minute bars with session filters, minute completeness, daily-bar scoring, multi-source fusion, and data-file freshness checks beyond the block tape viewer; Clearing includes clearing tasks, the final report, settlement-detail/custody reconciliation with A/B class fields, ETF create/redeem expansion, and account-day fee split; the Following tab shows trade-record PnL with close/open/preclose/TWAP/VWAP marks, live-book positions, dynamic scale, and merged model/live NAV reports.</p>

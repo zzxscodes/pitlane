@@ -50,10 +50,12 @@
   </nav>
   <span class="grow"></span>
   <span id="ms_rail" class="ms-rail" aria-label="systems"></span>
+  <button id="ms_attn" type="button" class="pill ms-attn-pill hidden"></button>
   <span id="clk" class="pill clock">--:--:--</span>
   <span id="ms_online" class="pill">-</span>
   <span id="mode" class="pill">-</span>
   <span id="who" class="pill">-</span>
+  <button id="muteBtn" type="button" class="pill ms-mute">静音</button>
   <button id="langBtn" type="button">EN</button>
   <button id="logoutBtn" type="button" data-t="logout">退出</button>
 </header>
@@ -70,7 +72,7 @@
         <button id="btn_reload_sys" type="button" class="sm" data-t="sysFedReload">重载系统配置</button>
       </div>
     </div>
-    <div id="sys_stats" class="stats"></div>
+    <div id="sys_attention" class="ms-attn" aria-live="polite"></div>
     <div id="sys_wall" class="ms-wall"></div>
   </section>
 

@@ -25,12 +25,12 @@ cmake -S pitlane-trading -B build-trading && cmake --build build-trading -j
 
 ### 网页控制台
 
-一个控制台页面同时覆盖多套独立交易台：按需订阅与十档行情、跨市比价、策略/研究/回测、数据质量、分钟线、日频打分与多源融合、交易/算法/组合/两融/风控、清算任务、ETF 展开、费用拆分与终表对账、策略跟随、运维与账号；多系统数据合并展示，交易与配置按账户/柜台/产品路由并同步，运维页可在运行中热添加/更新网关对与角色进程。页面外壳是 `pitlane-trading/client/index.html`，完整功能、配置与全部截图见 `pitlane-trading/README_CN.md`、`doc/API_CN.md` 与 `doc/site/zh/`。
+一个控制台页面同时覆盖多套独立交易台：按需订阅与十档行情、跨市比价、策略/研究/回测、数据质量、分钟线、日频打分与多源融合、交易/算法/组合/两融/风控、清算任务、ETF 展开、费用拆分与终表对账、策略跟随、运维与账号；多系统数据合并展示，交易与配置按账户/柜台/产品路由并同步，运维页可在运行中热添加/更新网关对与角色进程。页面外壳是 `pitlane-trading/client/index.html`，完整功能、配置与关键截图见 `pitlane-trading/README_CN.md`、`doc/API_CN.md` 与 `doc/site/zh/`。
 
-| 交易 | 品种交易 |
+| 交易 | 系统总览 |
 | --- | --- |
-| ![交易页](doc/images/console-trade-zh.jpg) | ![品种交易页](doc/images/console-product-zh.jpg) |
-| ![运维页](doc/images/console-ops-zh.jpg) | ![多系统运维墙](doc/images/console-systems-zh.jpg) |
+| ![交易页](doc/images/console-trade-20261226-zh.jpg) | ![系统总览页](doc/images/console-systems-zh.jpg) |
+| ![运维页](doc/images/console-ops-zh.jpg) | ![研究页](doc/images/console-research-zh.jpg) |
 
 调用约定见 `doc/API_CN.md`，请求参考见 `doc/web-api_CN.md`。带侧栏的静态文档在 `doc/site/zh/`：可打开本地文件、安装后的 `share/doc/pitlane/site/zh/`，或仓库的 GitHub Pages（在 `github.com/.../blob/...` 里点开 HTML 只会看到源码）。改库后请更新文档并执行 `python3 doc/gen_site.py`；docs CI 会重新生成并对 `doc/site` 做 diff，站点或截图（`doc/images`）不同步就会失败。
 

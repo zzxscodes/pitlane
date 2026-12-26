@@ -316,6 +316,42 @@ def main():
             if path and os.path.exists(path):
                 with open(path) as f:
                     check(len(f.readlines()) == 3, "following export rows")
+
+            # Operator attention: one ranked list shared by every console layout.
+            st, j = cl.req("GET", "/api/ops/attention")
+            check(st == 200 and j.get("code") == 0 and j.get("env") in ("test", "live"),
+                  "attention status: %s" % j)
+            items = j.get("items", [])
+            check(isinstance(items, list) and int(j.get("count", -1)) >= len(items),
+                  "attention items: %s" % j)
+            # When not truncated, list length equals count and severity totals add up.
+            if not j.get("truncated"):
+                check(len(items) == int(j.get("count", -1)), "attention count matches items")
+                check(int(j.get("critical", 0)) == sum(1 for x in items if x.get("sev") == "critical"),
+                      "attention critical total")
+                check(int(j.get("warn", 0)) == sum(1 for x in items if x.get("sev") == "warn"),
+                      "attention warn total")
+            rank = {"critical": 0, "warn": 1, "info": 2}
+            check(all(rank.get(a.get("sev"), 9) <= rank.get(b.get("sev"), 9) for a, b in zip(items, items[1:])),
+                  "attention ranked order")
+            for it in items:
+                check(it.get("sev") in rank and bool(it.get("kind")) and bool(it.get("code"))
+                      and "target" in it and "detail" in it and isinstance(it.get("ref"), int),
+                      "attention item shape: %s" % it)
+
+            # The shell renders attention instead of repeated status strips.
+            st, rj = cl.req("GET", "/")
+            idx = rj.get("raw", "") if isinstance(rj, dict) else ""
+            check(st == 200 and 'id="sys_attention"' in idx and 'id="sys_stats"' not in idx
+                  and 'id="ms_attn"' in idx and 'id="muteBtn"' in idx, "console shell attention markup")
+            st, rj = cl.req("GET", "/assets/js/multisys.js")
+            mjs = rj.get("raw", "") if isinstance(rj, dict) else ""
+            check(st == 200 and "/api/ops/attention" in mjs and "renderAttentionPanel" in mjs,
+                  "console shell attention code")
+            st, rj = cl.req("GET", "/assets/js/main.js")
+            ljs = rj.get("raw", "") if isinstance(rj, dict) else ""
+            check(st == 200 and "sys_strip" not in ljs and "sys_fed_stats" not in ljs,
+                  "console legacy strips removed")
         finally:
             proc.terminate()
             try:

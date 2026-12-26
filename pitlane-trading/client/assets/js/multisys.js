@@ -51,7 +51,24 @@ const I18N = {
     cfgNoPerm: "当前账号没有修改进程配置的权限", cfgEmpty: "该进程没有可编辑的配置文件",
     cfgTruncated: "文件较大，仅显示前部，不能保存", cfgRemote: "跨主机进程，由所在主机写入并重启",
     cfgRestartOff: "内置/非托管进程不能单独重启", cfgLoadFail: "读取配置失败",
-    appNode: "节点", confirmProcStop: "确定停止该进程？", refreshProc: "刷新", loadFailed: "加载失败"
+    appNode: "节点", confirmProcStop: "确定停止该进程？", refreshProc: "刷新", loadFailed: "加载失败",
+    alarmConfirmAll: "确认全部", confirmClearAlarms: "确认该系统全部未确认告警？",
+    attnTitle: "待处理事项", attnView: "查看", attnClear: "全部系统运行正常", attnMore: "另有 {n} 项未展开",
+    sevWarn: "预警", sevInfo: "提示", updatedAt: "更新于", dataStale: "数据延迟",
+    alarmMute: "静音", alarmUnmute: "取消静音", alarmMutedHint: "已静音：不再播放告警提示音", alarmOnHint: "声音开启：严重告警会提示",
+    hostBeat: "心跳", hostTripped: "超阈值", procDrift: "参数已变更，需重启",
+    attention: "待处理", attentionTitle: "跨系统待处理运维事项",
+    attnSysOffline: "系统无法访问: {t}", attnSysInit: "系统未运行", attnSysPaused: "系统已暂停",
+    attnSysHalted: "系统已熔断", attnSysStopping: "系统正在停止",
+    attnMdDown: "行情通道断开 (MD)", attnTdDown: "交易通道断开 (TD)",
+    attnAlarmCritical: "严重告警 {t}", attnAlarmWarn: "预警告警 {t}",
+    attnGwStopped: "网关未启动: {t}", attnGwFailed: "网关失败: {t}",
+    attnProcStopped: "进程未运行: {t}", attnProcFailed: "进程失败: {t}", attnProcMissing: "进程缺失: {t}",
+    attnProcDrift: "进程参数已变更，需重启生效: {t}",
+    attnRoleStale: "角色心跳停滞: {t}",
+    attnHostCpu: "主机 CPU 超过阈值", attnHostMem: "主机内存超过阈值", attnHostDisk: "主机磁盘超过阈值",
+    attnHostFds: "主机文件描述符超过阈值", attnHostHeartbeat: "引擎心跳滞后", attnHostIoWait: "主机 IO 等待超过阈值",
+    attnLoadFailed: "运维状态加载失败: {t}", attnDataPartial: "部分数据加载失败: {t}"
   },
   en: {
     title: "pitlane Trading Hub",
@@ -88,7 +105,24 @@ const I18N = {
     cfgNoPerm: "this account cannot edit process configs", cfgEmpty: "this process has no editable config file",
     cfgTruncated: "file is large; only the head is shown and cannot be saved", cfgRemote: "remote process; its host writes and restarts it",
     cfgRestartOff: "built-in/unmanaged processes cannot restart alone", cfgLoadFail: "failed to load config",
-    appNode: "Node", confirmProcStop: "Stop this process?", refreshProc: "Refresh", loadFailed: "load failed"
+    appNode: "Node", confirmProcStop: "Stop this process?", refreshProc: "Refresh", loadFailed: "load failed",
+    alarmConfirmAll: "Confirm all", confirmClearAlarms: "Confirm all open alarms on this system?",
+    attnTitle: "Needs attention", attnView: "View", attnClear: "All systems normal", attnMore: "and {n} more",
+    sevWarn: "warn", sevInfo: "info", updatedAt: "updated", dataStale: "stale",
+    alarmMute: "Mute", alarmUnmute: "Unmute", alarmMutedHint: "Muted: alarm sounds are disabled", alarmOnHint: "Sound on: critical alarms beep",
+    hostBeat: "beat", hostTripped: "over limit", procDrift: "params changed; restart",
+    attention: "Attention", attentionTitle: "Cross-system operator attention",
+    attnSysOffline: "System unreachable: {t}", attnSysInit: "System not running", attnSysPaused: "System paused",
+    attnSysHalted: "System halted", attnSysStopping: "System stopping",
+    attnMdDown: "Market data disconnected (MD)", attnTdDown: "Trading channel disconnected (TD)",
+    attnAlarmCritical: "Critical alarm {t}", attnAlarmWarn: "Warning alarm {t}",
+    attnGwStopped: "Gateway not started: {t}", attnGwFailed: "Gateway failed: {t}",
+    attnProcStopped: "Process not running: {t}", attnProcFailed: "Process failed: {t}", attnProcMissing: "Process missing: {t}",
+    attnProcDrift: "Process params changed; restart to apply: {t}",
+    attnRoleStale: "Role heartbeat stalled: {t}",
+    attnHostCpu: "Host CPU over limit", attnHostMem: "Host memory over limit", attnHostDisk: "Host disk over limit",
+    attnHostFds: "Host file descriptors over limit", attnHostHeartbeat: "Engine heartbeat lagging", attnHostIoWait: "Host I/O wait over limit",
+    attnLoadFailed: "Operator status failed to load: {t}", attnDataPartial: "Partial data failed to load: {t}"
   }
 };
 let lang = localStorage.getItem("pitlane_lang") || "zh";
@@ -109,6 +143,8 @@ let tab = localStorage.getItem("pitlane_tab") || "systems";
 let overview = {};
 let overviewBusy = false;
 let lastOverviewAt = 0;
+let lastOverviewDoneAt = 0;
+let alarmMuted = localStorage.getItem("pitlane_mon_warn") === "0";
 let booted = false;
 let panels = new Map();
 let panelKey = "";
@@ -289,8 +325,11 @@ function renderHeader() {
   if (on) {
     on.textContent = t("sysFedOnline") + " " + up + "/" + list.length;
     on.className = "pill " + (up === list.length && list.length ? "on" : up ? "warn" : "off");
+    on.title = lastOverviewDoneAt ? t("updatedAt") + " " + fmtClock(lastOverviewDoneAt) : "";
   }
   renderRail();
+  renderAttentionBadge();
+  renderMuteBtn();
 }
 function renderRail() {
   const rail = $("ms_rail");
@@ -298,21 +337,25 @@ function renderRail() {
   const list = sysList();
   rail.innerHTML = list.map((s) => {
     const ov = overview[s.id];
-    const crit = ov && ov.ok && Array.isArray(ov.al) ? ov.al.filter((a) => a.sev === "critical").length : 0;
-    const dot = !ov || !ov.checked ? (ov && ov.ok ? "on" : "") : (ov.ok ? (crit ? "warn" : "on") : "");
+    const issues = localIssues(s, ov);
+    const crit = issues.filter((x) => x.sev === "critical").length;
+    const warn = issues.filter((x) => x.sev === "warn").length;
+    const dot = !ov || !ov.checked ? "" : (!ov.ok ? "" : (crit || warn ? "warn" : "on"));
     return '<button type="button" class="ms-syschip" data-sys="' + esc(s.id) + '" title="' +
-      esc(s.url || sysName(s)) + '"><span class="ms-dot ' + dot + '"></span><span>' +
-      esc(sysName(s)) + '</span><span class="tag">' + esc(s.env || "-") + "</span>" +
-      (crit ? '<span class="bad-ink">' + fmt(crit) + "</span>" : "") + "</button>";
+      esc((s.url || sysName(s)) + (issues.length ? " · " + t("attention") + " " + issues.length : "")) +
+      '"><span class="ms-dot ' + dot + '"></span><span>' + esc(sysName(s)) +
+      '</span><span class="tag">' + esc(s.env || "-") + "</span>" +
+      (crit ? '<span class="bad-ink">' + fmt(crit) + "</span>"
+            : (warn ? '<span class="warn-ink">' + fmt(warn) + "</span>" : "")) + "</button>";
   }).join("");
 }
 
 function statusInfo(ov) {
   if (!ov || !ov.checked) {
-    return { pending: true, up: false, state: t("working"), stateCls: "", mdtd: "-", gw: "-", al: "-", crit: 0 };
+    return { pending: true, up: false, state: t("working"), stateCls: "", gw: "-", crit: 0 };
   }
   if (!ov.ok) {
-    return { up: false, state: t("sysFedOffline"), stateCls: "bad", mdtd: "-", gw: "-", al: "-", crit: 0,
+    return { up: false, state: t("sysFedOffline"), stateCls: "bad", gw: "-", crit: 0,
              err: ov.err || t("sysFedError") };
   }
   const st = ov.st || {};
@@ -320,17 +363,148 @@ function statusInfo(ov) {
   const sn = Number(st.state) || 0;
   const state = halted ? t("halted") : (t(STATE[sn]) || t("init"));
   const stateCls = (halted || sn === 3) ? "bad" : sn === 2 ? "warn" : sn === 1 ? "on" : "";
-  const mdtd = "MD " + (Number(st.md_up) ? "✓" : "✗") + " / TD " + (Number(st.td_up) ? "✓" : "✗");
   const gws = ov.gws || [];
   const gwUp = gws.filter((g) => g.state === "running").length;
   const crit = (ov.al || []).filter((a) => a.sev === "critical").length;
-  const ap = ov.apps || {};
-  const appRun = Number(ap.running) || 0;
-  const appDown = (Number(ap.not_running) || 0) + (Number(ap.missing) || 0);
-  const appTotal = appRun + appDown;
-  const procs = ov.appsOk ? fmt(appRun) + " / " + fmt(appTotal) : "-";
-  return { up: true, state, stateCls, mdtd, gw: fmt(gwUp) + " / " + fmt(gws.length), al: fmt(crit),
-           crit, gwUp, gwTotal: gws.length, procs, procsDown: appDown, st };
+  return { up: true, state, stateCls, gw: fmt(gwUp) + " / " + fmt(gws.length),
+           crit, gwUp, gwTotal: gws.length, st };
+}
+
+const ATTN_KEY = {
+  sys_offline: "attnSysOffline", sys_init: "attnSysInit", sys_paused: "attnSysPaused",
+  sys_halted: "attnSysHalted", sys_stopping: "attnSysStopping", md_down: "attnMdDown", td_down: "attnTdDown",
+  alarm_critical: "attnAlarmCritical", alarm_warn: "attnAlarmWarn", gw_stopped: "attnGwStopped",
+  gw_failed: "attnGwFailed", proc_stopped: "attnProcStopped", proc_failed: "attnProcFailed",
+  proc_missing: "attnProcMissing", proc_drift: "attnProcDrift", role_stale: "attnRoleStale",
+  host_cpu: "attnHostCpu", host_mem: "attnHostMem", host_disk: "attnHostDisk", host_fds: "attnHostFds",
+  host_heartbeat: "attnHostHeartbeat", host_iowait: "attnHostIoWait", attn_load_failed: "attnLoadFailed",
+  data_partial: "attnDataPartial"
+};
+const SEV_RANK = { critical: 0, warn: 1, info: 2 };
+const KIND_RANK = { system: 0, alarm: 1, gateway: 2, process: 3, role: 4, host: 5 };
+
+function attnText(it) {
+  const val = it.kind === "alarm"
+    ? (it.target ? "[" + it.target + "] " : "") + (it.detail || "")
+    : (it.target || it.detail || "-");
+  return t(ATTN_KEY[it.code] || it.code).replace("{t}", val);
+}
+function localIssues(s, ov) {
+  if (!s || !ov || !ov.checked) return [];
+  if (!ov.ok) {
+    return [{ sev: "critical", kind: "system", code: "sys_offline", target: "",
+              detail: ov.err || t("sysFedError"), ref: 0 }];
+  }
+  const out = [];
+  if (ov.attnOk) {
+    for (const it of (ov.attnItems || [])) {
+      out.push({ sev: it.sev || "warn", kind: it.kind || "system", code: it.code || "",
+                 target: it.target || "", detail: it.detail || "", ref: Number(it.ref) || 0 });
+    }
+  } else {
+    out.push({ sev: "warn", kind: "system", code: "attn_load_failed", target: "",
+               detail: ov.attnErr || "", ref: 0 });
+  }
+  if (ov.errs && ov.errs.length) {
+    out.push({ sev: "warn", kind: "system", code: "data_partial", target: ov.errs.join(", "), detail: "", ref: 0 });
+  }
+  return out;
+}
+function allAttention() {
+  const items = [];
+  for (const s of sysList()) {
+    for (const it of localIssues(s, overview[s.id])) {
+      items.push(Object.assign({ sysId: s.id, sysName: sysName(s) }, it));
+    }
+  }
+  items.sort((a, b) => (SEV_RANK[a.sev] ?? 3) - (SEV_RANK[b.sev] ?? 3) ||
+    (KIND_RANK[a.kind] ?? 9) - (KIND_RANK[b.kind] ?? 9) ||
+    String(a.sysName).localeCompare(String(b.sysName)) ||
+    String(a.target).localeCompare(String(b.target)) ||
+    (Number(b.ref) || 0) - (Number(a.ref) || 0));
+  const critical = items.filter((x) => x.sev === "critical").length;
+  const warn = items.filter((x) => x.sev === "warn").length;
+  return { items, critical, warn, total: items.length };
+}
+function sevPill(sev) {
+  const cls = sev === "critical" ? "off" : sev === "warn" ? "warn" : "";
+  const label = sev === "critical" ? t("critical") : sev === "warn" ? t("sevWarn") : t("sevInfo");
+  return '<span class="pill ' + cls + '">' + esc(label) + "</span>";
+}
+function fmtClock(ms) {
+  const d = new Date(ms);
+  const p2 = (n) => String(n).padStart(2, "0");
+  return p2(d.getHours()) + ":" + p2(d.getMinutes()) + ":" + p2(d.getSeconds());
+}
+function fmtClockUs(us) {
+  const n = Number(us);
+  return n > 1e15 ? fmtClock(Math.round(n / 1000)) : "-";
+}
+function renderAttentionBadge() {
+  const b = $("ms_attn");
+  if (!b) return;
+  const a = allAttention();
+  if (!a.total) { b.classList.add("hidden"); b.textContent = ""; return; }
+  b.classList.remove("hidden");
+  const parts = [];
+  if (a.critical) parts.push(t("critical") + " " + a.critical);
+  if (a.warn) parts.push(t("sevWarn") + " " + a.warn);
+  b.textContent = t("attention") + " " + parts.join(" · ");
+  b.className = "pill ms-attn-pill " + (a.critical ? "off" : "warn");
+  b.title = t("attentionTitle");
+  b.setAttribute("aria-label", t("attentionTitle") + ": " + parts.join(", "));
+}
+function renderMuteBtn() {
+  const b = $("muteBtn");
+  if (!b) return;
+  b.textContent = alarmMuted ? t("alarmUnmute") : t("alarmMute");
+  b.title = alarmMuted ? t("alarmMutedHint") : t("alarmOnHint");
+  b.className = "pill ms-mute" + (alarmMuted ? " muted" : "");
+  b.setAttribute("aria-pressed", alarmMuted ? "true" : "false");
+}
+function toggleAlarmMute() {
+  alarmMuted = !alarmMuted;
+  localStorage.setItem("pitlane_mon_warn", alarmMuted ? "0" : "1");
+  renderMuteBtn();
+}
+function renderAttentionPanel() {
+  const box = $("sys_attention");
+  if (!box) return;
+  const list = sysList();
+  if (!list.length) { box.className = "ms-attn hidden"; box.innerHTML = ""; return; }
+  const attn = allAttention();
+  const stamp = lastOverviewDoneAt ? t("updatedAt") + " " + fmtClock(lastOverviewDoneAt) : "";
+  if (!attn.total && !lastOverviewDoneAt) {
+    box.className = "ms-attn is-clear";
+    box.textContent = t("working");
+    return;
+  }
+  if (!attn.total) {
+    box.className = "ms-attn is-clear";
+    box.textContent = t("attnClear") + (stamp ? " · " + stamp : "");
+    return;
+  }
+  const shown = attn.items.slice(0, 12);
+  const canCtl = has(P.RISKCTL);
+  box.className = "ms-attn";
+  box.innerHTML = '<div class="ms-attn-head"><b>' + esc(t("attnTitle")) + "</b>" +
+    (attn.critical ? '<span class="pill off">' + esc(t("critical")) + " " + fmt(attn.critical) + "</span>" : "") +
+    (attn.warn ? '<span class="pill warn">' + esc(t("sevWarn")) + " " + fmt(attn.warn) + "</span>" : "") +
+    '<span class="grow"></span><span class="hint">' + esc(stamp) + "</span></div>" +
+    '<ul class="ms-attn-list">' + shown.map((it) =>
+      '<li class="ms-attn-row">' + sevPill(it.sev) +
+      '<span class="sys">' + esc(it.sysName) + "</span>" +
+      '<span class="txt">' + esc(attnText(it)) + "</span>" +
+      '<span class="act">' +
+      (it.kind === "alarm" && canCtl && Number(it.ref) > 0
+        ? '<button type="button" class="sm" data-act="alarm-confirm" data-sys="' + esc(it.sysId) +
+          '" data-seq="' + Number(it.ref) + '">' + esc(t("alarmConfirm")) + "</button>" : "") +
+      '<button type="button" class="sm" data-act="focus-sys" data-sys="' + esc(it.sysId) + '">' +
+      esc(t("attnView")) + "</button>" +
+      "</span></li>").join("") + "</ul>" +
+    (attn.items.length > shown.length
+      ? '<div class="ms-attn-more">' + esc(t("attnMore").replace("{n}", String(attn.items.length - shown.length))) +
+        "</div>" : "");
 }
 
 function ctlButton(sysId, action, label, cls, disabled) {
@@ -369,6 +543,8 @@ function renderSystemProcesses(s, ov, gws, canGw) {
       esc(t(hk)) + "</span>";
     if (g && g.note) status += ' <span class="hint">(' + esc(g.note) + ")</span>";
     else if (p.note) status += ' <span class="hint">(' + esc(p.note) + ")</span>";
+    if (Number(p.drift)) status += ' <span class="warn-ink" title="' + esc(t("procDrift")) + '">(' +
+      esc(t("procDrift")) + ")</span>";
     const pid = Number(p.pid) > 0 ? fmt(p.pid) : "-";
     const cfgPaths = [];
     if (p.config) cfgPaths.push(String(p.config));
@@ -406,13 +582,21 @@ function renderSystemRoles(ov) {
   const roles = ov && ov.roles && Array.isArray(ov.roles.roles) ? ov.roles.roles : null;
   if (!roles) return '<div class="hint">-</div>';
   if (!roles.length) return '<div class="hint">' + esc(t("noRoles")) + "</div>";
-  return '<div class="ms-pill-list">' + roles.map((r) => {
+  const rank = { stale: 0, live: 1, unknown: 2 };
+  const sorted = roles.slice().sort((a, b) => {
+    const ra = rank[String(a.state || "unknown")] ?? 3, rb = rank[String(b.state || "unknown")] ?? 3;
+    return ra - rb || String(a.name || "").localeCompare(String(b.name || ""));
+  });
+  const staleUs = Number(ov.roles.stale_us) || 0;
+  return '<div class="ms-pill-list">' + sorted.map((r) => {
     const st = String(r.state || "unknown");
-    const cls = st === "live" ? "ok" : (st === "stale" ? "bad" : "warn");
-    const age = Number(r.age_us) > 0 ? (Number(r.age_us) / 1e6).toFixed(1) + "s" : "-";
-    return '<span class="pill ' + cls + '" title="' + esc(t("roleLive")) + ' / ' + esc(t("roleStale")) + '">' +
-      esc(r.name || "-") + " · " + esc(t(st === "live" ? "roleLive" : st === "stale" ? "roleStale" : "roleUnknown")) +
-      " · " + esc(age) + "</span>";
+    const cls = st === "live" ? "on" : (st === "stale" ? "off" : "");
+    const age = st === "unknown" ? "-" : (Number(r.age_us) > 0 ? (Number(r.age_us) / 1e6).toFixed(1) + "s" : "-");
+    const key = st === "live" ? "roleLive" : st === "stale" ? "roleStale" : "roleUnknown";
+    const title = st === "stale" && staleUs > 0
+      ? t("roleStale") + " > " + (staleUs / 1e6).toFixed(0) + "s" : t("rolesTitle");
+    return '<span class="pill ' + cls + '" title="' + esc(title) + '">' +
+      esc(r.name || "-") + " · " + esc(t(key)) + " · " + esc(age) + "</span>";
   }).join(" ") + "</div>";
 }
 function renderSystemSeats(ov) {
@@ -421,7 +605,7 @@ function renderSystemSeats(ov) {
   if (!seats.length) return '<div class="hint">' + esc(t("noSeats")) + "</div>";
   return '<div class="ms-pill-list">' + seats.map((x) => {
     const st = String(x.state || "-");
-    const cls = st === "active" ? "ok" : "warn";
+    const cls = st === "active" ? "on" : "warn";
     return '<span class="pill ' + cls + '" title="' + esc(t("seatOrders")) + " / " + esc(t("seatRejects")) +
       " / " + esc(t("seatReconnects")) + '">' + esc(x.name || ("#" + x.id)) + " · " + esc(st) +
       " · " + fmt(x.orders || 0) + "/" + fmt(x.rejects || 0) + "/" + fmt(x.reconnects || 0) + "</span>";
@@ -429,50 +613,72 @@ function renderSystemSeats(ov) {
 }
 function renderSystemHost(ov) {
   const h = ov && ov.host;
-  if (!h) return "";
+  if (!h || (!h.stamp_us && !h.limits)) return "";
   const pct = (ppm) => (Number.isFinite(Number(ppm)) ? (Number(ppm) / 10000).toFixed(1) + "%" : "-");
-  return '<div class="hint ms-host-line">' + esc(t("hostLine")) + " · " + esc(t("hostCpu")) + " " + pct(h.cpu_ppm) +
-    " · " + esc(t("hostMem")) + " " + pct(h.mem_ppm) + " · " + esc(t("hostDisk")) + " " + pct(h.disk_used_ppm) +
-    " · " + esc(t("hostUp")) + " " + Math.round((Number(h.uptime_s) || 0) / 3600) + "h</div>";
+  const dur = (us) => {
+    const n = Number(us) || 0;
+    if (n >= 1e6) return (n / 1e6).toFixed(1) + "s";
+    return n >= 1e3 ? (n / 1e3).toFixed(1) + "ms" : Math.round(n) + "us";
+  };
+  const lv = Number(h.level) || 0;
+  const bits = Number(h.bits) || 0;
+  const tripped = [];
+  if (bits & 1) tripped.push(t("hostCpu"));
+  if (bits & 2) tripped.push(t("hostMem"));
+  if (bits & 4) tripped.push(t("hostDisk"));
+  if (bits & 8) tripped.push("FDs");
+  if (bits & 16) tripped.push(t("hostBeat"));
+  if (bits & 32) tripped.push("I/O wait");
+  const lim = h.limits || {};
+  const limits = t("hostTripped") + ": CPU " + pct(lim.cpu_ppm) + " / MEM " + pct(lim.mem_ppm) +
+    " / DISK " + pct(lim.disk_ppm) + " / FDs " + fmt(lim.fds) + " / " + t("hostBeat") + " " + dur(lim.heartbeat_us);
+  const cls = lv >= 2 ? " bad" : lv >= 1 ? " warn" : "";
+  return '<div class="hint ms-host-line' + cls + '" title="' + esc(limits) + '">' + esc(t("hostLine")) + " · " +
+    esc(t("hostCpu")) + " " + pct(h.cpu_ppm) + " · " + esc(t("hostMem")) + " " + pct(h.mem_ppm) + " · " +
+    esc(t("hostDisk")) + " " + pct(h.disk_used_ppm) + " · FDs " + fmt(h.fds) + " · " + esc(t("hostBeat")) + " " +
+    dur(h.heartbeat_us) + " · " + esc(t("hostUp")) + " " + Math.round((Number(h.uptime_s) || 0) / 3600) + "h" +
+    (tripped.length ? " · " + esc(t("hostTripped")) + ": " + esc(tripped.join(", ")) : "") + "</div>";
+}
+function renderFreshness() {
+  const meta = $("sys_meta");
+  if (!meta) return;
+  const list = sysList();
+  let up = 0;
+  for (const s of list) { const ov = overview[s.id]; if (ov && ov.ok) ++up; }
+  let text = t("sysFedOnline") + " " + up + " / " + list.length;
+  if (lastOverviewDoneAt) {
+    text += " · " + t("updatedAt") + " " + fmtClock(lastOverviewDoneAt);
+    const age = Date.now() - lastOverviewDoneAt;
+    meta.classList.toggle("ms-fresh-stale", age > 8000);
+    if (age > 8000) text += " · " + t("dataStale") + " " + Math.round(age / 1000) + "s";
+  } else {
+    meta.classList.remove("ms-fresh-stale");
+  }
+  meta.textContent = text;
+  const box = $("sys_attention");
+  if (box) box.classList.toggle("ms-fresh-stale", !!lastOverviewDoneAt && Date.now() - lastOverviewDoneAt > 8000);
 }
 function renderSystems() {
-  const wall = $("sys_wall"), stats = $("sys_stats"), meta = $("sys_meta");
+  const wall = $("sys_wall");
   if (!wall) return;
   const list = sysList();
   const canGw = has(P.GATEWAY), canCtl = has(P.RISKCTL);
-  let online = 0, gwUp = 0, gwTotal = 0, critAll = 0, totalQuotes = 0, totalOrders = 0, totalFills = 0, totalRejects = 0;
-  let procRun = 0, procTotal = 0, procDown = 0, stratRun = 0, stratTotal = 0;
   const cards = list.map((s, idx) => {
     const ov = overview[s.id];
     const info = statusInfo(ov);
-    if (info.up) ++online;
-    if (ov && ov.ok) {
-      const c = (ov.st && ov.st.counters) || {};
-      totalQuotes += Number(c.quotes) || 0;
-      totalOrders += statusOrders(c);
-      totalFills += Number(c.fills) || 0;
-      totalRejects += Number(c.rejects) || 0;
-      gwUp += info.gwUp || 0;
-      gwTotal += info.gwTotal || 0;
-      critAll += info.crit || 0;
-      if (ov.appsOk) {
-        procRun += Number((ov.apps || {}).running) || 0;
-        procTotal += (Number((ov.apps || {}).running) || 0) + (Number((ov.apps || {}).not_running) || 0) +
-          (Number((ov.apps || {}).missing) || 0);
-        procDown += (Number((ov.apps || {}).not_running) || 0) + (Number((ov.apps || {}).missing) || 0);
-      }
-    }
     const st = (ov && ov.ok && ov.st) || {};
-    const c = st.counters || {};
     const gws = (ov && ov.gws) || [];
-    const strats = (ov && ov.strats && Array.isArray(ov.strats.strategies)) ? ov.strats.strategies : [];
-    const stratOn = strats.filter((x) => Number(x.state) === 1).length;
-    if (ov && ov.ok && ov.strats) { stratRun += stratOn; stratTotal += strats.length; }
-    const al = ((ov && ov.al) || []).slice().sort((a, b) => (Number(b.seq) || 0) - (Number(a.seq) || 0)).slice(0, 6);
+    // Actionable alarms only: info rows are audit trail and live in the ops log.
+    const alarms = ((ov && ov.al) || []).filter((a) => a.sev === "critical" || a.sev === "warn").sort((a, b) => {
+      const sa = a.sev === "critical" ? 0 : 1;
+      const sb = b.sev === "critical" ? 0 : 1;
+      return sa - sb || (Number(b.seq) || 0) - (Number(a.seq) || 0);
+    });
+    const al = alarms.slice(0, 8);
     const title = '<div class="ms-wall-title"><b>' + esc(sysName(s)) + "</b>" +
       '<span class="pill">' + esc(s.env || "-") + "</span>" +
       '<span class="pill ' + info.stateCls + '">' + esc(info.state) + "</span>" +
-      '<span class="hint">' + esc(s.local ? t("localNode") : (s.url || s.id)) + "</span></div>";
+      '<span class="hint">' + esc(s.local ? (location.host || "local") : (s.url || s.id)) + "</span></div>";
     const jumps = (has(P.TRADE) ? '<button type="button" class="sm" data-act="jump" data-sys="' + esc(s.id) +
         '" data-tab="trade">' + esc(t("jumpTrade")) + "</button>" : "") +
       (has(P.RISKVIEW) ? '<button type="button" class="sm" data-act="jump" data-sys="' + esc(s.id) +
@@ -484,25 +690,17 @@ function renderSystems() {
       bodyHtml = '<div class="ms-err">' + esc(t("sysFedOffline")) + ": " + esc(ov.err || "") +
         ' <button type="button" class="sm" data-act="wall-refresh">' + esc(t("refresh")) + "</button></div>";
     } else {
-      const kpis = '<div class="stats">' +
-        kpi(t("state"), '<span class="' + (info.stateCls === "bad" ? "bad-ink" : info.stateCls === "on" ? "ok-ink" : "") + '">' + esc(info.state) + "</span>") +
-        kpi(t("mdTd"), esc(info.mdtd)) +
-        kpi(t("gateways"), esc(info.gw)) +
-        kpi(t("processes"), '<span class="' + (info.procsDown ? "bad-ink" : "") + '">' + esc(info.procs) + "</span>") +
-        kpi(t("strategies"), fmt(stratOn) + " / " + fmt(strats.length)) +
-        kpi(t("quotes"), fmt(c.quotes || 0)) +
-        kpi(t("orders"), fmt(statusOrders(c)), t("ordersTip")) +
-        kpi(t("fills") + " / " + t("rejects"), fmt(c.fills || 0) + " / " + fmt(c.rejects || 0), t("fillsRejectsTip")) +
-        kpi(t("critical"), info.crit ? '<span class="bad-ink">' + fmt(info.crit) + "</span>" : "0") +
-        "</div>";
       const procHtml = renderSystemProcesses(s, ov, gws, canGw);
       const alarmRows = al.length ? '<ul class="ms-alarm-list">' + al.map((a) =>
-        '<li><span class="pill ' + (a.sev === "critical" ? "bad" : a.sev === "warn" ? "warn" : "") + '">' +
-        esc(a.sev || a.kind || "-") + '</span><span class="txt">[' + esc(a.kind || "-") + "] " +
-        esc(a.text || "") + "</span>" +
-        (canCtl ? '<button type="button" class="sm" data-act="alarm-confirm" data-sys="' + esc(s.id) +
-          '" data-seq="' + Number(a.seq) + '">' + esc(t("alarmConfirm")) + "</button>" : "") + "</li>"
-      ).join("") + "</ul>" : '<div class="hint">' + esc(t("noAlarms")) + "</div>";
+        "<li>" + sevPill(a.sev) + '<span class="txt"><span class="hint">' + esc(fmtClockUs(a.ts)) + "</span> [" +
+        esc(a.kind || "-") + "] " + esc(a.text || "") + "</span>" +
+        (canCtl ? '<span class="act"><button type="button" class="sm" data-act="alarm-confirm" data-sys="' +
+          esc(s.id) + '" data-seq="' + Number(a.seq) + '">' + esc(t("alarmConfirm")) + "</button></span>" : "") +
+        "</li>").join("") + "</ul>" : '<div class="hint">' + esc(t("noAlarms")) + "</div>";
+      const alarmHead = '<div class="ms-sec-head"><h3>' + esc(t("alarms")) + "</h3>" +
+        (alarms.length > al.length ? '<span class="hint">' + fmt(alarms.length) + "</span>" : "") +
+        (canCtl && alarms.length ? '<button type="button" class="sm" data-act="alarm-confirm-all" data-sys="' +
+          esc(s.id) + '">' + esc(t("alarmConfirmAll")) + "</button>" : "") + "</div>";
       const state = Number(st.state);
       const halted = Number(st.halted) ? true : false;
       const ctls = [];
@@ -517,14 +715,14 @@ function renderSystems() {
         ctls.push(ctlButton(s.id, "reload", t("reload"), "", false));
         ctls.push(ctlButton(s.id, "stop", t("stop"), "bad", state === 4));
       }
-      bodyHtml = kpis + renderSystemHost(ov) +
+      bodyHtml = renderSystemHost(ov) +
         '<div class="ms-wall-sec"><h3>' + esc(t("procTitle")) + "</h3>" + procHtml + "</div>" +
         '<div class="ms-wall-split ms-wall-split-2">' +
           '<div class="ms-wall-sec"><h3>' + esc(t("rolesTitle")) + "</h3>" + renderSystemRoles(ov) +
             "<h3>" + esc(t("seatsTitle")) + "</h3>" + renderSystemSeats(ov) + "</div>" +
           '<div class="ms-wall-sec"><h3>' + esc(t("controlTitle")) + "</h3>" +
             (ctls.length ? '<div class="ms-ctl-row">' + ctls.join("") + "</div>" : '<div class="hint">-</div>') +
-            "<h3>" + esc(t("alarms")) + "</h3>" + alarmRows + "</div>" +
+            alarmHead + alarmRows + "</div>" +
         "</div>";
     }
     return '<div class="ms-wall-card" data-sys="' + esc(s.id) + '" data-idx="' + idx + '">' +
@@ -532,18 +730,8 @@ function renderSystems() {
       bodyHtml + "</div>";
   });
   wall.innerHTML = cards.join("");
-  if (meta) meta.textContent = t("sysFedOnline") + " " + online + " / " + list.length;
-  if (stats) {
-    stats.innerHTML = kpi(t("members"), fmt(list.length)) +
-      kpi(t("sysFedOnline"), fmt(online)) +
-      kpi(t("gateways"), fmt(gwUp) + " / " + fmt(gwTotal)) +
-      kpi(t("processes"), '<span class="' + (procDown ? "bad-ink" : "") + '">' + fmt(procRun) + " / " + fmt(procTotal) + "</span>") +
-      kpi(t("strategies"), fmt(stratRun) + " / " + fmt(stratTotal)) +
-      kpi(t("critical"), critAll ? '<span class="bad-ink">' + fmt(critAll) + "</span>" : "0") +
-      kpi(t("quotes"), fmt(totalQuotes)) +
-      kpi(t("ordersShort"), fmt(totalOrders) + " / " + fmt(totalFills) + " / " + fmt(totalRejects),
-        t("ordersTip") + " / " + t("fillsRejectsTip"));
-  }
+  renderAttentionPanel();
+  renderFreshness();
 }
 
 function panelFrameSrc(sysId) {
@@ -597,8 +785,12 @@ function updatePanelHeaders() {
       const ov = overview[s.id];
       const info = statusInfo(ov);
       const off = !!(ov && ov.checked && !ov.ok);
-      return '<span class="pill ' + (off ? "bad" : (info.crit ? "bad" : "on")) + '">' + esc(sysName(s)) +
-        " · " + esc(info.state) + " · " + esc(info.gw) + "</span>";
+      const issues = localIssues(s, ov);
+      const crit = issues.some((x) => x.sev === "critical");
+      const warn = issues.some((x) => x.sev === "warn");
+      const cls = off || crit ? "bad" : (warn ? "warn" : "on");
+      return '<span class="pill ' + cls + '">' + esc(sysName(s)) + " · " + esc(info.state) + " · " +
+        esc(info.gw) + (issues.length ? " · " + esc(t("attention")) + " " + fmt(issues.length) : "") + "</span>";
     }).join(" ");
   }
   const ov = overview.local;
@@ -681,41 +873,54 @@ async function loadOverview() {
       const st = await fetchSysJson(base, "/api/status");
       let gws = [], al = [], apps = {}, appsOk = false;
       let roles = null, seats = null, host = null, strats = null;
+      let attnOk = false, attnItems = [], attnErr = "", attnSum = null;
+      const errs = [];
       if (st.ok) {
         const wantDetail = tab === "systems";
         const reqs = [
           fetchSysJson(base, "/api/gateways"),
           fetchSysJson(base, "/api/alarms?since=0"),
-          fetchSysJson(base, "/api/apps")
+          fetchSysJson(base, "/api/apps"),
+          fetchSysJson(base, "/api/ops/attention")
         ];
+        const names = ["gateways", "alarms", "apps", "attention"];
         if (wantDetail) {
           reqs.push(fetchSysJson(base, "/api/roles"));
           reqs.push(fetchSysJson(base, "/api/ops/seats"));
           reqs.push(fetchSysJson(base, "/api/host/health"));
           reqs.push(fetchSysJson(base, "/api/strategies"));
+          names.push("roles", "seats", "host", "strategies");
         }
         const res = await Promise.all(reqs);
-        const g = res[0], a = res[1], ap = res[2];
+        const g = res[0], a = res[1], ap = res[2], at = res[3];
         if (g.ok) gws = g.j.gateways || [];
         if (a.ok) al = a.j.alarms || [];
         if (ap.ok) { apps = ap.j || {}; appsOk = true; }
+        if (at.ok && at.j && Array.isArray(at.j.items)) { attnOk = true; attnItems = at.j.items; attnSum = at.j; }
+        else attnErr = (at && (at.err || (at.status ? "HTTP " + at.status : ""))) || "invalid response";
         if (wantDetail) {
-          if (res[3] && res[3].ok) roles = res[3].j;
-          if (res[4] && res[4].ok) seats = res[4].j;
-          if (res[5] && res[5].ok) host = res[5].j;
-          if (res[6] && res[6].ok) strats = res[6].j;
+          if (res[4] && res[4].ok) roles = res[4].j;
+          if (res[5] && res[5].ok) seats = res[5].j;
+          if (res[6] && res[6].ok) host = res[6].j;
+          if (res[7] && res[7].ok) strats = res[7].j;
+        }
+        for (let i = 0; i < res.length; ++i) {
+          if (!res[i].ok && names[i] !== "attention") errs.push(names[i]);
         }
       }
       const err = st.ok ? "" : (st.err || (t("sysFedError") + (st.status ? " HTTP " + st.status : "")));
       return [s.id, { checked: true, ok: st.ok, err, st: st.j || {}, gws, al, apps, appsOk,
+                      attnOk, attnItems, attnErr, attnSum, errs,
                       roles, seats, host, strats, at: Date.now() }];
     }));
     overview = Object.fromEntries(out);
+    lastOverviewDoneAt = Date.now();
     updateAllOverviewUI();
     checkAlarmBeep();
   } finally {
     overviewBusy = false;
     renderHeader();
+    renderFreshness();
   }
 }
 function updateAllOverviewUI() {
@@ -740,7 +945,7 @@ function checkAlarmBeep() {
   }
 }
 function beep() {
-  if (localStorage.getItem("pitlane_mon_warn") === "0") return;
+  if (alarmMuted) return;
   try {
     const AC = window.AudioContext || window.webkitAudioContext;
     if (!AC) return;
@@ -771,6 +976,13 @@ async function onSystemsClick(ev) {
     return;
   }
   if (act === "wall-refresh") { loadOverview(); return; }
+  if (act === "focus-sys") { focusSystem(sysId); return; }
+  if (act === "alarm-confirm-all") {
+    if (!window.confirm(t("confirmClearAlarms"))) return;
+    await sysCall(sysId, "/api/alarms/confirm", {}, t("alarmConfirmAll"), btn);
+    loadOverview();
+    return;
+  }
   if (act === "gw") {
     const action = btn.dataset.action, id = btn.dataset.id;
     if (action === "stop" && !window.confirm(t("confirmStop") + " [" + id + "]")) return;
@@ -982,6 +1194,17 @@ $("ms_rail").addEventListener("click", (ev) => {
   const b = ev.target.closest("[data-sys]");
   if (b) focusSystem(b.dataset.sys);
 });
+$("ms_attn").addEventListener("click", () => {
+  if (tab !== "systems") showTab("systems");
+  const box = $("sys_attention");
+  if (box) box.scrollIntoView({ behavior: "smooth", block: "start" });
+});
+$("muteBtn").addEventListener("click", toggleAlarmMute);
+window.addEventListener("storage", (ev) => {
+  if (ev.key !== "pitlane_mon_warn") return;
+  alarmMuted = localStorage.getItem("pitlane_mon_warn") === "0";
+  renderMuteBtn();
+});
 $("sec_systems").addEventListener("click", onSystemsClick);
 $("panel_grid").addEventListener("click", onPanelClick);
 window.addEventListener("keydown", (ev) => {
@@ -1002,5 +1225,6 @@ updateClock();
 if (localStorage.getItem("pitlane_session") === "1") boot(); else showLogin();
 setInterval(() => {
   updateClock();
+  if (me) renderFreshness();
   if (me && Date.now() - lastOverviewAt >= 2500) loadOverview();
 }, 1000);

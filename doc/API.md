@@ -32,18 +32,12 @@ The implementation lives in the separate `pitlane_parquet` static library (`PITL
 
 ## Console screenshots
 
-The web console in `pitlane-trading` (`pitlane-trading/client/index.html`) uses a multi-system shell over the same rings, books, and strategy slots the C++ calls use below: there is no global system dropdown, header system pills show status and focus, the Systems tab is a unified operations wall, and every other tab embeds one unified cross-system view (`legacy.html?embed=1&unified=1`) that merges quotes/accounts/orders/positions/clearing/processes and routes actions by account/counter/product, synchronizing reference/monitor/risk-limit writes to every system; remote systems are filtered by the current live/test login mode. These frames come from the 2026-12-18/19 dual-system recheck: the main system runs the XTP/CTP four live gateways together (CTP on the normal intraday front 30011/30001) with four direct-shard processes, and the second `paper` system runs paper direct-shard gateways, covering the A/H cross-market panel, trade blotter, the products workspace with its class selector, algorithm and portfolio tabs, margin/credit, risk, clearing with its day-end pipeline and position check, the multi-system operations wall, accounts, strategies, research, backtest, and data. The Strategies tab frame was updated on 2026-12-19 from a unified strategy-performance validation: one single-process paper console (four in-process strategies including a pair) and one multi-process paper seat set (three `seatN` seats) merged into KPI cards, a metric selector plus raw/normalized comparison mode, legend show/hide checkboxes, an all-strategies comparison chart, a selected-strategy PnL breakdown chart, CNY/ppm formatting, and per-row sparklines. The Research and Backtest frames were refreshed on 2026-12-23: the Research tab shows the out-of-sample (last 30%) N/RankIC/Score card, and the Backtest tab adds Sortino, Calmar, and buy-and-hold benchmark return metrics.
+The web console in `pitlane-trading` (`pitlane-trading/client/index.html`) uses a multi-system shell over the same rings, books, and strategy slots the C++ calls use below: there is no global system dropdown, header system pills show status and focus, the Systems tab is a unified operations wall, and every other tab embeds one unified cross-system view (`legacy.html?embed=1&unified=1`) that merges quotes/accounts/orders/positions/clearing/processes and routes actions by account/counter/product, synchronizing reference/monitor/risk-limit writes to every system; remote systems are filtered by the current live/test login mode. These are the key frames from a 2026-12-26 single-host live run (the redundant per-tab status strips are gone, and the Systems tab summarizes alarms, role heartbeats, and host health as operator attention items):
 
-| Strategies | Research |
+| Systems overview | Ops |
 | --- | --- |
-| ![Strategies tab](images/console-strategies-en.jpg) | ![Research tab](images/console-research-en.jpg) |
-| ![Backtest tab](images/console-backtest-en.jpg) | ![Data tab](images/console-data-en.jpg) |
-| ![Ops tab](images/console-ops-en.jpg) | ![Risk tab](images/console-risk-en.jpg) |
-| ![Clearing tab](images/console-clear-en.jpg) | ![Accounts tab](images/console-account-en.jpg) |
-| ![Products tab](images/console-product-en.jpg) | ![Products tab - margin/credit class](images/console-credit-en.jpg) |
-| ![Algorithm tab](images/console-algo-en.jpg) | ![Portfolio tab](images/console-portfolio-en.jpg) |
-| ![Cross-market tab](images/console-ah-en.jpg) | ![Multi-system operations wall](images/console-systems-en.jpg) |
-| ![Following tab](images/console-follow-en.jpg) | |
+| ![Systems overview](images/console-systems-en.jpg) | ![Ops tab](images/console-ops-en.jpg) |
+| ![Trade tab](images/console-trade-20261226-en.jpg) | ![Research tab](images/console-research-en.jpg) |
 
 The Data tab adds quote/trade/order quality checks, cleaned CSV export, minute bars with session filters, minute completeness, daily-bar scoring, multi-source fusion, and data-file freshness checks beyond the block tape viewer; Clearing includes clearing tasks, the final report, settlement-detail/custody reconciliation with A/B class fields, ETF create/redeem expansion, and account-day fee split; the Following tab shows trade-record PnL with close/open/preclose/TWAP/VWAP marks, live-book positions, dynamic scale, and merged model/live NAV reports.
 
@@ -689,35 +683,21 @@ The daemon in `pitlane-trading/cluster/daemon.hpp` owns one `Raft`, one `Wal`, a
 
 ## Web console
 
-`pitlane_trading --web <port>` serves one page that drives every endpoint above. The layout is the same in test and live mode; the mode badge only changes what the page will let you touch. In the single-host direct topology the host keeps only the control plane while the engine reads and writes each gateway's shared-memory shards directly; in multi-system federation the console backend reads `systems.conf` beside `ops.conf` and proxies `/api/remote/<id>/api/...` to other independent trading systems on other machines. The front end has no global dropdown: header system pills show status, the Systems tab is a unified operations wall, every other tab embeds one unified cross-system view (merged data, trading actions routed by account/counter/product, reference/monitor/risk-limit writes synchronized to all systems), and wall gateway/control/alarm buttons carry the target system (see `pitlane-trading/README.md` and `doc/web-api.md`). A dual-system live run:
+`pitlane_trading --web <port>` serves one page that drives every endpoint above. The layout is the same in test and live mode; the mode badge only changes what the page will let you touch. In the single-host direct topology the host keeps only the control plane while the engine reads and writes each gateway's shared-memory shards directly; in multi-system federation the console backend reads `systems.conf` beside `ops.conf` and proxies `/api/remote/<id>/api/...` to other independent trading systems on other machines. The front end has no global dropdown: header system pills show status, the Systems tab is a unified operations wall, every other tab embeds one unified cross-system view (merged data, trading actions routed by account/counter/product, reference/monitor/risk-limit writes synchronized to all systems), and wall gateway/control/alarm buttons carry the target system (see `pitlane-trading/README.md` and `doc/web-api.md`). Key frames are in the **Console screenshots** section above.
 
 The console has no standalone market tab: the Trade and Products tabs provide contract search, on-demand subscription, and the ten-level order book. Quotes are fetched for the selected instrument only. One products workspace with a class selector (futures, stocks, HK, options, ETF, bonds, US, credit) searches within that class, then shows the chosen name's quote, positions, and orders, and reuses the direct ticket and risk gate.
 
-![Products workspace](images/console-product-en.jpg)
-
 The products workspace shows the selected instrument's quote, instrument parameters, the book with a depth chart, a direct ticket, and that class's positions and orders, so an option, a stock, and a future keep their own working set without leaving the page. The risk tab adds an equity curve above the positions.
-
-![Trade tab](images/console-trade-en.jpg)
 
 The Trade tab carries the account strip, a single-instrument quote lookup (last, previous close, change, and quote lag), clickable ten-level depth, a direct ticket with a confirm dialog that flags a quote older than 3 seconds or a price near the daily limit, and the console refuses a price above the upper limit or below the lower limit, the current position working set, a fill-progress order blotter with per-order cancel, and cancel-all. Every response surfaces the backend message as a toast, so a rejected order shows its reason. Positions can be closed or reversed from their row through the same manual path. The Risk page also shows the per-name borrow book.
 
-![Algorithm tab](images/console-algo-en.jpg)
-
 The Algorithm tab carries TWAP/VWAP (with pause, resume, re-size, cancel, and a T0 round trip), conditional orders, chase orders, basket netting, and the unlock pair. A searched instrument that is not subscribed yet can be selected directly: the ticket asks the feed to subscribe it, then shows its quote and depth. The Portfolio tab keeps pair orders, two-leg packages, and file import; the package book survives a restart.
-
-![Products tab - margin/credit class](images/console-credit-en.jpg)
 
 Margin/credit is no longer a standalone tab; it is the “Margin/credit” class in the Products workspace selector. It reads per-account credit terms and the per-name borrow book, and submits the securities-credit business axis (margin buy, short sell, cover, repay, subscribe, redeem) through the same order endpoint and risk gate.
 
-![Risk tab](images/console-risk-en.jpg)
-
 The Risk tab keeps the alarm banner, the pre-trade limits, the rolling flow counters, and positions across accounts on one screen. It also carries the “Margin terms (manual)” table and entry form, plus the per-name borrow book. Entries are written to `credit.conf` and `borrow.conf` for display and pre-order hints; the local RMS still applies only generic risk checks and counter validation, while actual credit eligibility, quota, and coverage are checked by the counter.
 
-![Clearing tab](images/console-clear-en.jpg)
-
 Clearing shows the clearing task list (mode, steps, dates and filters, state and failure note), the final report (NAV change, YTD, settle/close PnL, cumulative PnL, unit/cumulative NAV, drawdown, warning/stop distance), settlement-detail and custody reconciliation (including A/B class shares and NAV), ETF create/redeem expansion, account-day fee split, plus per-account totals, today/yesterday lots, both valuation bases, day history, the cash ledger, and run/settle buttons.
-
-![Following tab](images/console-follow-en.jpg)
 
 The Following tab reads `run/following.conf` and shows trade-record PnL (previous quantity/cost, buy/sell average price, holding/buy/sell/cost/floating PnL, local/base currency, and return ppm) plus merged model/live NAV reports (returns, diff, cumulative diff, tracking error, historical/real-time drawdowns, active/win days, monthly returns, and daily NAV/drawdown tables), with load, re-evaluate, and CSV export. Marks can be close, open, previous close, TWAP, or VWAP from a minute-bar file; `source=book` uses live clearing positions and sizes scale from long or gross market value.
 

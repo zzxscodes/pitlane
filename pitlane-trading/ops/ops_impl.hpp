@@ -65,6 +65,7 @@
 #include "pitlane/ops/session_gate.hpp"
 #include "pitlane/book/session_profiles.hpp"
 #include "ops/federation.hpp"
+#include "ops/ops_attention.hpp"
 #include "pitlane/ops/seats.hpp"
 #include "pitlane/ops/series.hpp"
 #include "pitlane/ops/status.hpp"
@@ -3865,6 +3866,114 @@ private:
             o.add("%s{\"name\":\"%s\",\"state\":\"%s\",\"age_us\":%lld}",
                   i ? "," : "", rows[i].name, pitlane::role_state_name(rows[i].state),
                   static_cast<long long>(rows[i].age_us));
+        }
+        o.add("]}");
+        json_len_ = o.n;
+    }
+
+    // Operator attention: one ranked list of what needs action, folded from the
+    // same live signals the detailed tables read. The console renders this
+    // instead of repeating aggregate counters on every tab.
+    void render_attention(uint8_t env) noexcept {
+        trading_ops::AttentionInput in{};
+        pitlane::StatusSnapshot s{};
+        const bool has_snap = read_snapshot(s);
+        if (has_snap) {
+            in.state = s.state;
+            in.halted = s.halted;
+            in.md_up = s.md_up;
+            in.td_up = s.td_up;
+        }
+        for (int i = 0; i < gw_.count() && in.gw_n < trading_ops::kAttnMaxGw; ++i) {
+            const pitlane::GwSpec& g = gw_.spec(i);
+            if (g.env_bit != env) continue;
+            pitlane::GwStatus st{};
+            if (!overlay_status(i, st)) st = gw_.status(i);
+            trading_ops::AttentionGateway& row = in.gw[in.gw_n++];
+            row.id = g.id;
+            row.state = st.state;
+            row.auto_start = g.auto_start ? 1 : 0;
+        }
+        pitlane::AppLive live[32]{};
+        collect_app_live(live, 32);
+        AppHostLive hosts[32]{};
+        const int hn = collect_app_host(hosts, 32);
+        for (int i = 0; i < apps_n_ && in.app_n < trading_ops::kAttnMaxApps; ++i) {
+            const pitlane::AppSpec& a = apps_[i];
+            const pitlane::AppHealth h = pitlane::app_health(a, live, 32);
+            const AppHostLive* hl = app_host_of(hosts, hn, a.name);
+            const uint64_t want = pitlane::app_params_hash(a.params);
+            const bool drift = hl && hl->pid > 0 && hl->params_hash != 0 && hl->params_hash != want;
+            trading_ops::AttentionApp& row = in.app[in.app_n++];
+            row.name = a.name;
+            row.enabled = a.enabled;
+            row.health = static_cast<uint8_t>(h);
+            row.drift = drift ? 1 : 0;
+        }
+        pitlane::RoleBeat beats[pitlane::kRoleBeatSlots]{};
+        const int bn = collect_role_beats(beats, pitlane::kRoleBeatSlots);
+        for (int i = 0; i < bn && in.role_n < trading_ops::kAttnMaxRoles; ++i) {
+            trading_ops::AttentionRole& row = in.role[in.role_n++];
+            row.name = beats[i].name;
+            row.state = static_cast<uint8_t>(beats[i].state);
+            row.age_us = beats[i].age_us;
+        }
+        pitlane::Alarm alarms[32]{};
+        const int an = alarms_.recent(alarms, 32, 0, env, true);
+        for (int i = 0; i < an && in.alarm_n < trading_ops::kAttnMaxAlarms; ++i) {
+            trading_ops::AttentionAlarm& row = in.alarm[in.alarm_n++];
+            row.seq = alarms[i].seq;
+            row.sev = alarms[i].sev;
+            row.kind = pitlane::alarm_kind_name(alarms[i].kind);
+            row.text = alarms[i].text;
+        }
+        if (has_snap) {
+            pitlane::HealthSample hs{};
+            hs.cpu_ppm = s.cpu_ppm;
+            hs.mem_ppm = s.mem_ppm;
+            hs.load_ppm = s.load_1m_ppm;
+            hs.threads = s.threads;
+            hs.fds = s.fds;
+            hs.disk_used_ppm = s.disk_used_ppm;
+            hs.cpu_count = s.cpu_count;
+            hs.cpu_user_ppm = s.cpu_user_ppm;
+            hs.cpu_sys_ppm = s.cpu_sys_ppm;
+            hs.cpu_idle_ppm = s.cpu_idle_ppm;
+            hs.cpu_iowait_ppm = s.cpu_iowait_ppm;
+            hs.mem_total_kb = s.mem_total_kb;
+            hs.mem_used_kb = s.mem_used_kb;
+            hs.mem_cached_kb = s.mem_cached_kb;
+            hs.disk_total_kb = s.disk_total_kb;
+            hs.disk_used_kb = s.disk_used_kb;
+            hs.rx_total = s.rx_total;
+            hs.tx_total = s.tx_total;
+            hs.rx_bps = s.rx_bps;
+            hs.tx_bps = s.tx_bps;
+            hs.uptime_s = s.host_uptime_s;
+            const int64_t now = now_us();
+            hs.heartbeat_us = s.last_beat_us > 0 && now > s.last_beat_us ? now - s.last_beat_us : 0;
+            pitlane::HealthState st{};
+            pitlane::health_eval(hs, health_limits_, st);
+            in.host_level = st.level;
+            in.host_bits = st.bits;
+        }
+        trading_ops::AttentionItem items[trading_ops::kAttnMaxOut]{};
+        trading_ops::AttentionSummary sum{};
+        const int n = trading_ops::build_attention(in, items, trading_ops::kAttnMaxOut, &sum);
+        Out o{json_, kJsonCap, 0};
+        o.add("{\"code\":0,\"stamp_us\":%lld,\"env\":\"%s\",\"count\":%d,\"critical\":%d,\"warn\":%d,\"info\":%d,"
+              "\"truncated\":%u,\"items\":[",
+              static_cast<long long>(now_us()), pitlane::acc_env_name(env), sum.count, sum.critical, sum.warn, sum.info,
+              static_cast<unsigned>(sum.truncated));
+        for (int i = 0; i < n; ++i) {
+            const trading_ops::AttentionItem& it = items[i];
+            o.add("%s{\"sev\":\"%s\",\"kind\":\"%s\",\"code\":\"%s\",\"target\":\"", i ? "," : "",
+                  trading_ops::attn_sev_name(it.sev), trading_ops::attn_kind_name(it.kind),
+                  trading_ops::attn_code_name(it.code));
+            json_escape(o, it.target, static_cast<int>(std::strlen(it.target)));
+            o.add("\",\"detail\":\"");
+            json_escape(o, it.detail, static_cast<int>(std::strlen(it.detail)));
+            o.add("\",\"ref\":%llu}", static_cast<unsigned long long>(it.ref));
         }
         o.add("]}");
         json_len_ = o.n;
@@ -7849,6 +7958,12 @@ private:
         if (std::strcmp(req.path, "/api/roles") == 0) {
             if (!allow(sess, pitlane::kPermOpsView, resp)) return true;
             render_role_beats();
+            resp.json(200, json_, static_cast<uint32_t>(json_len_));
+            return true;
+        }
+        if (std::strcmp(req.path, "/api/ops/attention") == 0) {
+            if (!allow(sess, pitlane::kPermOpsView, resp)) return true;
+            render_attention(sess_env(sess));
             resp.json(200, json_, static_cast<uint32_t>(json_len_));
             return true;
         }

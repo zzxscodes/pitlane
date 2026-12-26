@@ -674,7 +674,8 @@ Object.assign(I18N.zh, {
   flMonths: "月度收益", flMonth: "月份", flBackRet: "回测收益", flLiveRet: "实盘收益", flDiff: "差异",
   flDaily: "每日净值与回撤", flBackDay: "回测日净值", flBackSum: "回测累计", flLiveDay: "实盘日净值",
   flLiveSum: "实盘累计", flDiffDay: "日差", flDiffSum: "累计差", flMonthNav: "月内净值",
-  flPosName: "合约", flPosQty: "持仓", flMult: "乘数"
+  flPosName: "合约", flPosQty: "持仓", flMult: "乘数",
+  evtEmpty: "暂无操作日志"
 });
 Object.assign(I18N.en, {
   tabFollow: "Following",
@@ -713,7 +714,8 @@ Object.assign(I18N.en, {
   flMonths: "Monthly returns", flMonth: "Month", flBackRet: "Model return", flLiveRet: "Live return",
   flDiff: "Diff", flDaily: "Daily NAV and drawdown", flBackDay: "Model day", flBackSum: "Model cum",
   flLiveDay: "Live day", flLiveSum: "Live cum", flDiffDay: "Day diff", flDiffSum: "Cum diff",
-  flMonthNav: "Month NAV", flPosName: "Instrument", flPosQty: "Position", flMult: "Mult"
+  flMonthNav: "Month NAV", flPosName: "Instrument", flPosQty: "Position", flMult: "Mult",
+  evtEmpty: "No operator events yet"
 });
 let lang = localStorage.getItem("pitlane_lang") || "zh";
 const t = (k) => (I18N[lang] && I18N[lang][k]) || I18N.zh[k] || k;
@@ -1645,8 +1647,6 @@ function applyLang() {
   renderAlarms();
   renderAlarmBanner();
   renderClearing();
-  const bar = $("sysbar");
-  if (bar) bar.title = t("sysTitle");
   renderSystem();
   renderStrategies();
   renderResearch();
@@ -1666,6 +1666,7 @@ function applyLang() {
   updateClock();
   if (isProductTab(tab)) renderProductAll();
   if (me) renderTabs();
+  syncMonWarnBtn();
 }
 function toggleLang() { lang = lang === "zh" ? "en" : "zh"; applyLang(); tick(); }
 
@@ -1820,8 +1821,6 @@ function renderTabs() {
   $("ctl_card").classList.toggle("hidden", !has(P.RISKCTL));
   $("rms_form").classList.toggle("hidden", !has(P.RISKCTL));
   if ($("brk_form")) $("brk_form").classList.toggle("hidden", !has(P.RISKCTL));
-  const sysbar = $("sysbar");
-  if (sysbar) sysbar.classList.toggle("hidden", !has(P.MARKET));
   $("who").textContent = me ? (me.user + " · " + me.role) : "-";
   const sb = $("btn_stop");
   if (sb) { sb.disabled = !isLive(); sb.title = isLive() ? "" : t("liveOnly"); }
@@ -1893,7 +1892,7 @@ async function loadFederationOverview() {
   lastFedAt = Date.now();
   const list = [{ id: "local", name: t("sysFedLocal"), env: fedLocal.env || "live", local: true }].concat(fedSystems);
   const rows = [];
-  let online = 0, crit = 0, gwUp = 0, gwTotal = 0;
+  let online = 0;
   for (const sys of list) {
     const base = sys.local ? "" : "/api/remote/" + encodeURIComponent(sys.id);
     let st = {}, stErr = "";
@@ -1916,7 +1915,6 @@ async function loadFederationOverview() {
     if (up) ++online;
     const running = gws.filter((g) => g.state === "running").length;
     const critical = al.filter((a) => a.sev === "critical").length;
-    gwUp += running; gwTotal += gws.length; crit += critical;
     const state = up ? (Number(st.halted) ? t("halted") : t("running")) : t("sysFedOffline");
     const mdtd = up ? (Number(st.md_up) ? "up" : "down") + " / " + (Number(st.td_up) ? "up" : "down") : "-";
     const action = sys.local || activeSystem === sys.id
@@ -1930,9 +1928,6 @@ async function loadFederationOverview() {
   }
   $("sys_fed_rows").innerHTML = rows.join("");
   if ($("sys_fed_meta")) $("sys_fed_meta").textContent = list.length + " · " + t("sysFedOnline") + " " + online;
-  if ($("sys_fed_stats")) $("sys_fed_stats").innerHTML =
-    kpi(t("sysFedSystem"), fmt(list.length)) + kpi(t("sysFedOnline"), fmt(online)) +
-    kpi(t("sysFedGateways"), fmt(gwUp) + " / " + fmt(gwTotal)) + kpi(t("sysFedAlarms"), fmt(crit));
 }
 
 async function federationReload() {
@@ -4794,16 +4789,25 @@ async function tick() {
 }
 
 function renderEvents(j) {
-  const ev = j.events || [];
-  if (!ev.length) return;
-  cursor = Math.max(cursor, j.cursor || 0);
+  const tb = $("events");
+  if (!tb) return;
+  const ev = (j && j.events) || [];
+  if (typeof j.cursor === "number") cursor = Math.max(cursor, j.cursor);
+  // Polling returns an empty delta when nothing happened since the last cursor;
+  // keep the rows already on screen and only show the empty hint before the
+  // first batch arrives.
+  if (!ev.length) {
+    if (!tb.innerHTML.trim()) tb.innerHTML = '<tr><td colspan="6" class="empty">' + esc(t("evtEmpty")) + "</td></tr>";
+    return;
+  }
+  // Column order matches the header: seq, kind, request, result, operator, time.
   const head = ev.slice().reverse().slice(0, 20);
-  $("events").innerHTML = head.map((e) => {
+  tb.innerHTML = head.map((e) => {
     const bad = Number(e.code) !== 0;
-    return '<tr' + (bad ? ' class="row-warn"' : "") + '><td>' + e.seq + '</td><td class="hint">' +
-      esc(e.user || "-") + '</td><td>' + esc(e.kind) + '</td><td class="hint">' + esc(e.req || "-") +
-      '</td><td class="' + (bad ? "down" : "") + '">' + esc(e.rsp || e.msg) + '</td><td>' +
-      Math.round(e.ts / 1000) + '</td></tr>';
+    return '<tr' + (bad ? ' class="row-warn"' : "") + "><td>" + esc(e.seq) + "</td><td>" +
+      esc(e.kind || "-") + '</td><td class="hint">' + esc(e.req || "-") + '</td><td class="' + (bad ? "down" : "") +
+      '">' + esc(e.rsp || e.msg || "-") + '</td><td class="hint">' + esc(e.user || "-") + "</td><td>" +
+      hhmmss(e.ts) + "</td></tr>";
   }).join("");
 }
 
@@ -5289,26 +5293,14 @@ async function loadSystem() {
   } catch (e) { /* keep polling */ }
 }
 function renderSystem() {
-  const caps = (sys && sys.caps) || {};
+  if (!sys) return;
+  const caps = sys.caps || {};
   if (Number(caps.basket_legs) > 0) basketMaxLegs = Number(caps.basket_legs);
   updateBasketLegHint();
-  const el = $("sys_strip");
-  if (!el || !sys) return;
-  const j = sys, gw = j.gateways || {}, st = j.strategies || {},
-        rs = j.research || {}, bt = j.backtest || {};
-  const stateTxt = t(STATE[j.state] || "init") + (j.halted ? " · " + t("halted") : "");
-  const stateCls = (j.halted || j.state === 3) ? "bad-ink" : j.state === 1 ? "ok-ink" : "";
-  const mdtd = (j.md_up ? "MD ✓" : "MD ✗") + " / " + (j.td_up ? "TD ✓" : "TD ✗");
-  const gwTxt = fmt(gw.running) + " / " + fmt(gw.total) +
-    (Number(gw.failed) ? ' <span class="bad-ink">✗' + fmt(gw.failed) + "</span>" : "");
-  el.innerHTML =
-    kpi(t("state"), '<span class="' + stateCls + '">' + esc(stateTxt) + "</span>") +
-    kpi(t("mdTd"), '<span class="' + (j.md_up && j.td_up ? "ok-ink" : "bad-ink") + '">' + esc(mdtd) + "</span>") +
-    kpi(t("gateways"), gwTxt) +
-    kpi(t("tabStrategies"), fmt(st.running) + " / " + fmt(st.total)) +
-    kpi(t("tabResearch"), esc(jobName(rs.state)) + " · " + fmt(rs.rows || 0)) +
-    kpi(t("tabBacktest"), esc(jobName(bt.state)) + (Number(bt.id) ? " #" + fmt(bt.id) : ""));
-  renderPre(j.pre);
+  // System status lives in its precise places: the header pills, the systems
+  // wall, the ops panes and this risk form. A repeated aggregate strip above
+  // every tab was noise, so only the pre-trade rules block is refreshed here.
+  renderPre(sys.pre);
 }
 
 function renderPre(p) {
@@ -6695,17 +6687,25 @@ const ROLE_STATE = { live: "roleLive", stale: "roleStale", unknown: "roleUnknown
 function renderRoles(j) {
   const tb = $("role_rows");
   if (!tb) return;
-  const list = (j && j.roles) || [];
+  const rank = { stale: 0, live: 1, unknown: 2 };
+  const list = ((j && j.roles) || []).slice().sort((a, b) => {
+    const ra = rank[String(a.state || "unknown")] ?? 3, rb = rank[String(b.state || "unknown")] ?? 3;
+    return ra - rb || String(a.name || "").localeCompare(String(b.name || ""));
+  });
   tb.innerHTML = list.length ? list.map((x) => {
     const st = String(x.state || "unknown");
     const age = Number(x.age_us) > 0 ? (Number(x.age_us) / 1e6).toFixed(1) + " s" : "-";
-    const cls = st === "stale" ? "ph off" : st === "live" ? "ph" : "ph warn";
-    return "<tr" + (st === "stale" ? ' class="row-bad"' : "") + "><td>" + esc(x.name) + "</td>" +
+    const cls = st === "stale" ? "ph off" : st === "live" ? "ph" : "ph";
+    const title = st === "stale" && j && Number(j.stale_us) > 0
+      ? t("roleStale") + " > " + (Number(j.stale_us) / 1e6).toFixed(0) + " s" : "";
+    return "<tr" + (st === "stale" ? ' class="row-bad"' : "") + (title ? ' title="' + esc(title) + '"' : "") +
+      "><td>" + esc(x.name) + "</td>" +
       '<td><span class="' + cls + '">' + t(ROLE_STATE[st] || "roleUnknown") + "</span></td>" +
-      '<td class="hint">' + age + "</td></tr>";
+      '<td class="' + (st === "stale" ? "down" : "hint") + '">' + age + "</td></tr>";
   }).join("") : '<tr><td colspan="3" class="empty">' + t("roleEmpty") + "</td></tr>";
   if ($("role_meta")) {
-    $("role_meta").textContent = t("roleLive") + " " + fmt(j.live) + " · " + t("roleStale") + " " + fmt(j.stalled);
+    $("role_meta").textContent = t("roleLive") + " " + fmt(j.live) + " · " + t("roleStale") + " " + fmt(j.stalled) +
+      (j && Number(j.stale_us) > 0 ? " · " + t("roleAge") + " > " + (Number(j.stale_us) / 1e6).toFixed(0) + " s" : "");
   }
 }
 
@@ -6720,7 +6720,7 @@ let monGroups = [];
 let monConf = { sites: [], limits: [], groups: [] };
 let monTrendSlot = null;
 let monTrendPts = [];
-let monWarnOn = true;
+let monWarnOn = localStorage.getItem("pitlane_mon_warn") !== "0";
 let lastSiteAlert = 0;
 let monClock = null;
 
@@ -7117,12 +7117,25 @@ function monExport() {
   call("/api/monitor/export", path ? { path } : {}, t("monExport"));
 }
 
+function syncMonWarnBtn() {
+  const b = $("mon_warn_btn");
+  if (!b) return;
+  b.textContent = monWarnOn ? t("monWarnPause") : t("monWarnResume");
+  b.className = "sm" + (monWarnOn ? "" : " bad");
+  b.setAttribute("aria-pressed", monWarnOn ? "false" : "true");
+}
 function toggleMonWarn() {
   monWarnOn = !monWarnOn;
-  const b = $("mon_warn_btn");
-  if (b) { b.textContent = monWarnOn ? t("monWarnPause") : t("monWarnResume"); b.className = "sm" + (monWarnOn ? "" : " bad"); }
+  localStorage.setItem("pitlane_mon_warn", monWarnOn ? "1" : "0");
+  syncMonWarnBtn();
   if (!monWarnOn) { try { if (beepCtx) beepCtx.close(); } catch (e) { /* ignore */ } beepCtx = null; }
 }
+window.addEventListener("storage", (ev) => {
+  if (ev.key !== "pitlane_mon_warn") return;
+  monWarnOn = localStorage.getItem("pitlane_mon_warn") !== "0";
+  syncMonWarnBtn();
+  if (!monWarnOn) { try { if (beepCtx) beepCtx.close(); } catch (e) { /* ignore */ } beepCtx = null; }
+});
 
 function monSiteNew() {
   $("ms_id").value = ""; $("ms_name").value = ""; $("ms_machine").value = "";

@@ -6,14 +6,12 @@
 
 ## 控制台
 
-每个面板读取的都是 C++ 调用所用的同一批环形缓冲、订单簿和策略槽位；手工委托与策略委托共享同一条 `Rms` → `Oms` → `Pms` 链路。控制台采用多系统外壳：没有全局系统下拉选择器，头部系统胶囊只显示各系统状态并可聚焦，“系统”页是统一运维墙，其余每个页签只展示一份统一视图：跨系统数据合并、交易操作按账户/柜台/产品自动路由、参考表/监控/风控限额统一同步；运维页可在运行中热添加/更新网关对或添加/变更角色进程，无需重启宿主。以下画面来自双系统实测运行，包含已完成的研究网格、一次已完成的块式 tape 回测以及已加载的块式 tape：
+每个面板读取的都是 C++ 调用所用的同一批环形缓冲、订单簿和策略槽位；手工委托与策略委托共享同一条 `Rms` → `Oms` → `Pms` 链路。控制台采用多系统外壳：没有全局系统下拉选择器，头部系统胶囊只显示各系统状态并可聚焦，“系统”页是统一运维墙，其余每个页签只展示一份统一视图：跨系统数据合并、交易操作按账户/柜台/产品自动路由、参考表/监控/风控限额统一同步；运维页可在运行中热添加/更新网关对或添加/变更角色进程，无需重启宿主。以下为单机实盘运行的关键页面截图（系统总览、运维、交易、研究）：
 
-| 策略 | 研究 |
+| 系统总览 | 运维 |
 | --- | --- |
-| ![策略页](../doc/images/console-strategies-zh.jpg) | ![研究页](../doc/images/console-research-zh.jpg) |
-| ![回测页](../doc/images/console-backtest-zh.jpg) | ![数据页](../doc/images/console-data-zh.jpg) |
-| ![运维页](../doc/images/console-ops-zh.jpg) | ![交易页](../doc/images/console-trade-zh.jpg) |
-| ![产品页](../doc/images/console-product-zh.jpg) | ![两融品类](../doc/images/console-credit-zh.jpg) |
+| ![系统总览页](../doc/images/console-systems-zh.jpg) | ![运维页](../doc/images/console-ops-zh.jpg) |
+| ![交易页](../doc/images/console-trade-20261226-zh.jpg) | ![研究页](../doc/images/console-research-zh.jpg) |
 
 ## 统一策略表现与图表
 
@@ -46,8 +44,6 @@
 清算页包含清算任务、终表、结算明细/托管对账、ETF 申赎展开与账户日费用拆分：`GET/POST /api/clearing/task` 管理日终/实时子任务（五步 `import/clear/eval/verify/report` 状态机、步骤位与日期/交易员/产品/策略/账号/标的过滤、失败掩码、取消与固定 16 槽淘汰）；`GET /api/clearing/report` 由已结算日序列生成终表（净值变化、YTD、当日结算/收盘盈亏、累计盈亏、累计净值、当前/历史最大回撤、产品规模、距预警/止损线，可导出 CSV）；`POST /api/clearing/statement` 解析多券商结算明细与托管估值，含 A/B 类份额与单位净值；`POST /api/clearing/etf` 按申赎清单展开（`cash_sub` 0 禁止 / 1 允许 / 2 必须 / 3 退补，T 日预估现金、次日现金差额、同市场缺口记为 T 日现金替代与 T+2 补券、跨市场按成分市价加减溢价/折价、过户费为交付数量的 250 ppm）；`POST /api/clearing/fee-split` 把账户日总费用按成交额、否则按数量拆到品种。核心实现位于 `clear/task.hpp`、`clear/report_pack.hpp`、`clear/statement_detail.hpp`、`clear/etf_pr.hpp` 与 `clear/fee_split.hpp`。
 
 “跟随”页读取 `run/following.conf`（`mode` 为 `quantity/weight/assigned/trade_record`，`scale` 为 `fixed/long_mv/gross_mv/fund_share`，`mark_mode` 为 `close/open/preclose/twap/vwap`，`source` 为 `conf` 或 `book`，并可配置持仓、目标、成交、标记价、分钟线及模型/实盘净值点），通过 `GET/POST /api/following` 展示交易记录明细盈亏（加权均价、买入/卖出/持有/成本/无成交浮动、本币与基准币、收益率 ppm）以及模型与实盘净值合并报告（按日对齐、日差/累计差、月度收益、跟踪误差、当前/实时回撤、胜率、导出 CSV）。TWAP 为最近 `nmin` 根收盘均价，VWAP 为成交额除以成交量。`source=book` 时用清算持仓覆盖，并按多头或总市值计算规模。核心实现位于 `clear/follow_report.hpp`。
-
-![跟随页](../doc/images/console-follow-zh.jpg)
 
 ## 目录结构
 
@@ -543,11 +539,6 @@ cd pitlane-trading
 ```
 
 打开 `http://127.0.0.1:8080/` 并登录。登录表单同时选择模式：
-
-| 交易 | 品种交易 |
-| --- | --- |
-| ![交易页](../doc/images/console-trade-en.jpg) | ![品种交易页](../doc/images/console-product-en.jpg) |
-| ![风险页](../doc/images/console-risk-en.jpg) | ![清算页](../doc/images/console-clear-en.jpg) |
 
 - `test` — 使用 `tape`/`paper` 网关以及标记为 `test` 的账户。这正是 `pitlane-trading` 所运行的。
 - `live` — 使用已编译的实盘网关（`ctp` 或 `xtp`，取决于 `adapter`）以及标记为 `live` 的账户。所选网关只有被链接进当前构建时才能启动。
