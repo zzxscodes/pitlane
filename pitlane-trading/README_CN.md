@@ -11,7 +11,7 @@
 | 系统总览 | 运维 |
 | --- | --- |
 | ![系统总览页](../doc/images/console-systems-zh.jpg) | ![运维页](../doc/images/console-ops-zh.jpg) |
-| ![交易页](../doc/images/console-trade-20261226-zh.jpg) | ![研究页](../doc/images/console-research-zh.jpg) |
+| ![交易页](../doc/images/console-trade-20261226-zh.jpg) | ![研究页](../doc/images/console-research-20261226-zh.jpg) |
 
 ## 统一策略表现与图表
 
@@ -39,7 +39,7 @@
 
 ## 数据治理、清算任务与策略跟随面板
 
-数据页提供行情/成交/委托质量检查（`GET /api/data/quality?kind=quote|trade|order`，可用 `session=` 去掉会场时段外的逐笔）、清洗导出（`POST /api/data/clean`）、分钟线（`GET /api/data/minbar`，同样支持会场时段）、收盘后分钟完整度（`GET /api/data/complete`）、日频相对参照打分（`GET /api/data/score`，字段相对误差均方根，阈值 10000 ppm，不少于 5% 的品种超阈值则记为低质量）、多源融合（`GET /api/data/fuse`，行情/成交按相对参照的最低分选取，委托按行数）、以及文件检查（`GET /api/data/checks`，读取 `run/data_checks.conf`）。样例文件位于 `run/data/`。核心实现位于 `ops/data_quality.hpp` 与 `ops/data_fuse.hpp`。
+数据页提供行情/成交/委托质量检查（`GET /api/data/quality?kind=quote|trade|order`，可用 `session=` 去掉会场时段外的逐笔）、清洗导出（`POST /api/data/clean`）、分钟线（`GET /api/data/minbar`，同样支持会场时段）、收盘后分钟完整度（`GET /api/data/complete`）、日频相对参照打分（`GET /api/data/score`，字段相对误差均方根，阈值 10000 ppm，不少于 5% 的品种超阈值则记为低质量）、多源融合（`GET /api/data/fuse`，行情/成交按相对参照的最低分选取，委托按行数）、文件检查（`GET /api/data/checks`，读取 `run/data_checks.conf`）以及数据目录与血缘（`GET /api/data/catalog?dir=run/data&max_age_sec=86400`，按扩展名/文件头识别 CSV、行情/逐笔 tape、块式 `.plt`、`.mbo`、Parquet 与配置，校验字段结构、行数、大小、年龄与新鲜度；命令行 `--data-catalog DIR` 输出同一份清单）。样例文件位于 `run/data/`。核心实现位于 `ops/data_quality.hpp`、`ops/data_fuse.hpp` 与 `ops/data_catalog.hpp`。
 
 清算页包含清算任务、终表、结算明细/托管对账、ETF 申赎展开与账户日费用拆分：`GET/POST /api/clearing/task` 管理日终/实时子任务（五步 `import/clear/eval/verify/report` 状态机、步骤位与日期/交易员/产品/策略/账号/标的过滤、失败掩码、取消与固定 16 槽淘汰）；`GET /api/clearing/report` 由已结算日序列生成终表（净值变化、YTD、当日结算/收盘盈亏、累计盈亏、累计净值、当前/历史最大回撤、产品规模、距预警/止损线，可导出 CSV）；`POST /api/clearing/statement` 解析多券商结算明细与托管估值，含 A/B 类份额与单位净值；`POST /api/clearing/etf` 按申赎清单展开（`cash_sub` 0 禁止 / 1 允许 / 2 必须 / 3 退补，T 日预估现金、次日现金差额、同市场缺口记为 T 日现金替代与 T+2 补券、跨市场按成分市价加减溢价/折价、过户费为交付数量的 250 ppm）；`POST /api/clearing/fee-split` 把账户日总费用按成交额、否则按数量拆到品种。核心实现位于 `clear/task.hpp`、`clear/report_pack.hpp`、`clear/statement_detail.hpp`、`clear/etf_pr.hpp` 与 `clear/fee_split.hpp`。
 
@@ -302,6 +302,10 @@ tape quotes -> FactorStrategy (SameSession / SameEngine) -> Intent
 
 `--backtest --maker`（以及控制台回测的「被动做市」模式）走 `order/queue_policy.hpp`：在盘口挂一笔被动单，按队位决定持有 / 改价 / 撤单，成交后翻边。深度 `.mbo` tape 用订单簿队列撮合；行情 tape 用 `last_px` 合成成交触发。`--maker-cooldown-us`（默认 0，实盘建议 1000）限制同一做市单的撤补频率；控制台回测页在「被动做市」下显示同一个冷却参数。
 
+`--backtest --portfolio`（控制台回测 `mode:2`「可实现组合」）走冷路径目标权重引擎 `study/portfolio_backtest.hpp`：按因子信号确定目标方向，逐 bar 标记权益，支持可交易过滤（无效/交叉/锁价盘口、`min_top_qty`、`max_spread_ppm`）、最小调仓阈值 `rebalance_threshold_ppm`、`rebalance_bars` 与 `buckets` 错峰分仓，以及 `exec_mode`（0 同 bar 对手价、1 次 bar 对手价、2 TWAP、3 VWAP，按历史盘口深度形状分配执行量）、`exec_bars`、`slippage_ppm`、`fee_ppm`、`allow_short`。拒绝/回补的执行切片会顺延到下一可交易 bar；引擎每 bar 无堆分配、无浮点，交易热路径不被调用。回测报告 `study/backtest_report.hpp` 以整数定点输出基准/超额收益、月度信息比率（`info_ratio_milli`）、年度/月度收益表与最多 8 个最大回撤区间（峰值/低点/修复索引、深度、长度、至低点与修复 bar）；控制台回测页与 CLI 同时展示这些表格与 `rebalances`/`blocked`/`threshold_skips` 计数。命令行参数为 `--portfolio --exec-mode N --exec-bars N --rebalance-bars N --buckets N --rebalance-threshold-ppm N --max-spread-ppm N --min-top-qty N --slippage-ppm N --allow-short 0|1 --skip-locked 0|1`。
+
+研究网格覆盖 12 类因子：除原有 8 类外新增 `kind=10` 收益自相关（Autocorr）、`kind=11` 区间位置（RangePos）、`kind=12` 非流动性（Illiquidity）与 `kind=13` 订单流压力（FlowPressure）；`kind=9` 保留给配对策略。`GET /api/research/factors` 返回类型/名称/最小窗口/说明，`GET /api/jobs/history` 返回最近 16 条研究/因子回测/做市/组合回测历史与确定性 `param_hash`，所有异步结果都携带 `param_hash`；控制台研究/回测页显示最近任务表。以上均为冷路径工具，不改变下单与撮合关键路径。
+
 显式传入的 `--tape` 无法打开时会直接失败，不再回退到演示 tape；只有完全不传 `--tape` 才使用内置 synthetic tape。控制台的 tape 接口先按进程目录、再按 `work_dir` 解析路径，二者都找不到时返回 `missing tape`，回测作业返回 `tape not found`。
 
 `--full` / `--serve` 仍走 EMS/OMS。SOR 不再手写 `VenueTop`：`VenueHub` 持有 `VenueBooks`，把各柜台 BBO 合成两侧各一笔委托（有真实多柜台 L3 时直接 `on_mbo`）：
@@ -377,7 +381,7 @@ CTP 交易网关在账本核对后用 `ReqQryInstrument` 查询一次，并把�
 
 柜台只会推送行情源已订阅的代码。全市场筛选需要外部行情源或录制的 tape；仅凭合约目录只能得到代码和合约要素，没有价格。所选适配器的 `acct`（CTP 为 `conf/adapters/ctp.conf`，XTP 为 `conf/adapters/xtp.conf` 中的 `acct`）必须等于 `accounts.conf` 中该 live 行的数字 id（文件顺序 + 1）；当启用控制台且该 id 不是资金账户时，启动会拒绝交易。
 
-CTP 目录同时解析期权要素（`underlying`、`strike`、`expiry`、`opt_type`、`exercise`），`/api/instruments/search` 与 `/api/instruments` 一并返回；统一控制台会保留已订阅合约的界面 ID，并在订阅后刷新目录。品种页期权面板显示这些要素与多头持仓，并通过 `POST /api/exercise`（`action=exercise|abandon`、`name`、`qty`、可选 `acct`）提交行权/放弃，`GET /api/exercise` 返回最近 64 条进展（`tag/name/acct/qty/code/kind/action/phase/state/msg`）。CTP 适配器在 `OnRtnExecOrder` 中区分进行中与拒绝/完成，并按最近持仓快照处理上期所平今/平昨；行权状态写入共享 `exec_log`，引擎启动时清空。期权对接的有限状态穷举与路由/日志验证位于 `pitlane-trading/tests/option_exercise_check.cpp`（CTest `trading_option_exercise`）。核心交易状态机的有界模型检查位于 `pitlane-trading/tests/formal_verify_check.cpp`（CTest `trading_formal_verify`）：RMS 250,000 组规则/优先级组合对照参考规则，L3 订单簿 8,000 步对照独立 map 模型，FanRing 6,000 步与 drain/tag 语义，BroadcastRing 8,000 步读者游标/跳读/晚接入/停滞追新，订单生命周期表 90 个转移全枚举，OMS 12,000 步对照独立参考订单模型（成交/撤单/拒绝/过期/amend/版本/重复成交），FactorEngine 8 类因子 × 400 步对照独立公式（ready/value/stamp）；这些是运行真实实现的有界模型检验，不替代并发内存序证明、sanitizer 与实盘联调。
+CTP 目录同时解析期权要素（`underlying`、`strike`、`expiry`、`opt_type`、`exercise`），`/api/instruments/search` 与 `/api/instruments` 一并返回；统一控制台会保留已订阅合约的界面 ID，并在订阅后刷新目录。品种页期权面板显示这些要素与多头持仓，并通过 `POST /api/exercise`（`action=exercise|abandon`、`name`、`qty`、可选 `acct`）提交行权/放弃，`GET /api/exercise` 返回最近 64 条进展（`tag/name/acct/qty/code/kind/action/phase/state/msg`）。CTP 适配器在 `OnRtnExecOrder` 中区分进行中与拒绝/完成，并按最近持仓快照处理上期所平今/平昨；行权状态写入共享 `exec_log`，引擎启动时清空。期权对接的有限状态穷举与路由/日志验证位于 `pitlane-trading/tests/option_exercise_check.cpp`（CTest `trading_option_exercise`）。核心交易状态机的有界模型检查位于 `pitlane-trading/tests/formal_verify_check.cpp`（CTest `trading_formal_verify`）：RMS 250,000 组规则/优先级组合对照参考规则，L3 订单簿 8,000 步对照独立 map 模型，FanRing 6,000 步与 drain/tag 语义，BroadcastRing 8,000 步读者游标/跳读/晚接入/停滞追新，订单生命周期表 90 个转移全枚举，OMS 12,000 步对照独立参考订单模型（成交/撤单/拒绝/过期/amend/版本/重复成交），FactorEngine 12 类因子（1..8 与 10..13）× 400 步对照独立公式（ready/value/stamp），回测报告模型 800 组随机净值曲线对照暴力最大回撤/回撤区间/年度月度复利校验；另有 `tests/backtest_model_check.cpp`（CTest `trading_backtest_model`）覆盖组合回测的各成交模式、阈值、盘口过滤、错峰分仓、费用/滑点与数据目录分类。这些是运行真实实现的有界模型检验，不替代并发内存序证明、sanitizer 与实盘联调。
 
 ### 研究循环
 

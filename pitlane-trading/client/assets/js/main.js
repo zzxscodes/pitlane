@@ -230,6 +230,7 @@ const I18N = {
     position: "持仓", signals: "信号", orders: "订单", rejects: "拒单", note: "备注", cooldown: "冷却 ms",
     kindReturn: "收益率", kindMomentum: "动量", kindVolatility: "波动率", kindZScore: "ZScore",
     kindEma: "EMA", kindRsi: "RSI", kindOfi: "OFI", kindImbalance: "不平衡", kindPair: "配对价差",
+    kindAutocorr: "自相关", kindRangePos: "区间位置", kindIlliquidity: "非流动性", kindFlowPressure: "订单流压力",
     instrumentB: "B 合约 ID", ratioPpm: "B/A 比例 ppm", pairTitle: "配对价差", pairLegs: "腿",
     pairZ: "Z ppm", pairSpread: "价差", pairPos: "两腿持仓", pairRounds: "轮次",
     pairWinLoss: "胜/负", pairPnl: "已实现", pairStops: "超时/止损",
@@ -245,7 +246,23 @@ const I18N = {
     stIdle: "空闲", stQueued: "排队", stDone: "完成", stStopped: "已停止",
     researchTitle: "研究结果", researchRun: "运行研究", researchApply: "应用到 research.conf",
     researchUse: "用该结果回测", sameFills: "同路径成交",
+    rsKindsHint: "研究网格覆盖 12 类因子，包括收益率、动量、波动率、ZScore、EMA、RSI、OFI、盘口不平衡、收益自相关、区间位置、非流动性与订单流压力。",
     sameHint: "选出的因子使用与策略进程相同的策略逻辑重新计算，同路径成交会写入结果。",
+    jobHistoryTitle: "最近任务", jobId: "ID", jobKind: "类型", jobState: "状态", jobParams: "参数",
+    jobResult: "结果", jobHash: "参数哈希", btYears: "年度收益", btMonths: "月度收益", btPeriod: "期间",
+    btReturn: "收益率", btDrawdowns: "回撤区间", btPeak: "高点", btTrough: "低点", btRecover: "修复",
+    btDepth: "深度", btLength: "长度", btToTrough: "至低点", btRecovery: "修复期", btUnrecovered: "未修复",
+    btModePortfolio: "可实现组合", btExecMode: "成交模式", btExecTouch: "同 bar 对手价",
+    btExecNext: "次 bar 对手价", btExecTwap: "TWAP", btExecVwap: "VWAP", btExecBars: "执行 bars",
+    btRebalanceBars: "调仓间隔 bars", btBuckets: "错峰分仓", btRebThresh: "调仓阈值 ppm",
+    btMaxSpread: "价差上限 ppm", btMinTopQty: "最小盘口量", btSlippage: "滑点 ppm",
+    btAllowShort: "允许做空", btSkipLocked: "跳过锁价盘口",
+    btPortHint: "「可实现组合」按目标权重模拟：支持可交易过滤、最小调仓阈值、错峰分仓与同 bar / 次 bar / TWAP / VWAP 成交。",
+    btExcess: "超额收益", btInfoRatio: "信息比率", btRebalances: "调仓次数", btBlocked: "受阻次数",
+    btThresholdSkips: "阈值跳过", dqCatalogTitle: "数据目录与血缘", dqCatalogDir: "数据目录",
+    dqCatalogAge: "新鲜阈值 s", dqCatalogRefresh: "扫描目录", dqPathCol: "文件", dqKindCol: "类型",
+    dqBytes: "大小", dqAgeSec: "年龄 s", dqFresh: "新鲜度", dqSchema: "结构", dqColumns: "列 / 结构",
+    dqFreshOk: "新鲜", dqFreshStale: "陈旧", dqSchemaOk: "正常", dqSchemaBad: "异常", dqCatalogEmpty: "无数据文件",
     btSameHint: "回测与独立策略进程使用同一套策略逻辑：即时行情按报价撮合，逐笔行情按订单簿队列撮合。",
     tape: "tape 路径", tapeHint: "留空时使用守护进程当前的 tape；支持 CSV、块式 .plt 与逐单 .mbo。", horizon: "持有",
     samples: "样本", ic: "IC", rankIC: "RankIC", hit: "命中", rsTurnover: "换手", icir: "ICIR",
@@ -542,6 +559,7 @@ const I18N = {
     position: "position", signals: "signals", orders: "orders", rejects: "rejects", note: "note", cooldown: "cooldown ms",
     kindReturn: "return", kindMomentum: "momentum", kindVolatility: "volatility", kindZScore: "z-score",
     kindEma: "ema", kindRsi: "rsi", kindOfi: "ofi", kindImbalance: "imbalance", kindPair: "pair spread",
+    kindAutocorr: "autocorr", kindRangePos: "range pos", kindIlliquidity: "illiquidity", kindFlowPressure: "flow pressure",
     instrumentB: "leg B id", ratioPpm: "B/A ratio ppm", pairTitle: "pair spread", pairLegs: "legs",
     pairZ: "z ppm", pairSpread: "spread", pairPos: "leg positions", pairRounds: "rounds",
     pairWinLoss: "win/loss", pairPnl: "realized", pairStops: "timeout/stop",
@@ -557,7 +575,25 @@ const I18N = {
     stIdle: "idle", stQueued: "queued", stDone: "done", stStopped: "stopped",
     researchTitle: "research result", researchRun: "Run research", researchApply: "Apply to research.conf",
     researchUse: "Backtest this result", sameFills: "same-path fills",
+    rsKindsHint: "The research grid covers 12 factor kinds: return, momentum, volatility, z-score, EMA, RSI, OFI, imbalance, autocorr, range position, illiquidity, and flow pressure.",
     sameHint: "The chosen factor is replayed with the same strategy logic as the strategy process, and same-path fills are recorded.",
+    jobHistoryTitle: "Recent jobs", jobId: "ID", jobKind: "Kind", jobState: "State", jobParams: "Params",
+    jobResult: "Result", jobHash: "Param hash", btYears: "Yearly returns", btMonths: "Monthly returns",
+    btPeriod: "Period", btReturn: "Return", btDrawdowns: "Drawdown episodes", btPeak: "Peak",
+    btTrough: "Trough", btRecover: "Recover", btDepth: "Depth", btLength: "Length",
+    btToTrough: "To trough", btRecovery: "Recovery", btUnrecovered: "unrecovered",
+    btModePortfolio: "realizable portfolio", btExecMode: "exec mode", btExecTouch: "same-bar touch",
+    btExecNext: "next-bar touch", btExecTwap: "TWAP", btExecVwap: "VWAP", btExecBars: "exec bars",
+    btRebalanceBars: "rebalance bars", btBuckets: "staggered buckets", btRebThresh: "rebalance threshold ppm",
+    btMaxSpread: "max spread ppm", btMinTopQty: "min top qty", btSlippage: "slippage ppm",
+    btAllowShort: "allow short", btSkipLocked: "skip locked book",
+    btPortHint: "Realizable portfolio mode works on target weights with tradability filters, a minimum rebalance threshold, staggered buckets, and same-bar/next-bar/TWAP/VWAP execution.",
+    btExcess: "excess return", btInfoRatio: "information ratio", btRebalances: "rebalances",
+    btBlocked: "blocked", btThresholdSkips: "threshold skips", dqCatalogTitle: "Data catalog & lineage",
+    dqCatalogDir: "Data directory", dqCatalogAge: "Fresh max age s", dqCatalogRefresh: "Scan directory",
+    dqPathCol: "File", dqKindCol: "Kind", dqBytes: "Bytes", dqAgeSec: "Age s", dqFresh: "Fresh",
+    dqSchema: "Schema", dqColumns: "Columns / schema", dqFreshOk: "fresh", dqFreshStale: "stale",
+    dqSchemaOk: "ok", dqSchemaBad: "bad", dqCatalogEmpty: "no data files",
     btSameHint: "Backtests and separate strategy processes share one strategy logic: quotes fill immediately and tick data fills through the order-book queue.",
     tape: "tape path", tapeHint: "Leave tape empty to use the daemon's current tape; CSV, block .plt, and MBO .mbo are accepted.", horizon: "horizon",
     samples: "samples", ic: "IC", rankIC: "rankIC", hit: "hit", rsTurnover: "turnover", icir: "ICIR",
@@ -1291,8 +1327,8 @@ async function uniGet(path) {
     return uniResp(200, base);
   }
   if (p0 === "/api/tape/meta" || p0 === "/api/tape/rows" || p0 === "/api/tape/describe" ||
-      p0 === "/api/research" || p0 === "/api/backtest" || p0.startsWith("/api/data/") ||
-      p0 === "/api/following") {
+      p0 === "/api/research" || p0 === "/api/research/factors" || p0 === "/api/jobs/history" ||
+      p0 === "/api/backtest" || p0.startsWith("/api/data/") || p0 === "/api/following") {
     const sys = query.get("sys") || uniDataSys();
     const r = await uniJson(sys, path);
     return uniResp(r.status, r.j);
@@ -1616,12 +1652,17 @@ const r6 = (n, d) => (n === undefined || n === null) ? "-" : (Number(n) / 1e6).t
 const m3 = (n, d) => (n === undefined || n === null) ? "-" : (Number(n) / 1e3).toFixed(d === undefined ? 3 : d);
 let pairData = { pairs: [] };
 const KIND_KEY = { 1:"kindReturn", 2:"kindMomentum", 3:"kindVolatility", 4:"kindZScore",
-                   5:"kindEma", 6:"kindRsi", 7:"kindOfi", 8:"kindImbalance", 9:"kindPair" };
+                   5:"kindEma", 6:"kindRsi", 7:"kindOfi", 8:"kindImbalance", 9:"kindPair",
+                   10:"kindAutocorr", 11:"kindRangePos", 12:"kindIlliquidity", 13:"kindFlowPressure" };
+const FACTOR_KIND_KEY = { 1:"kindReturn", 2:"kindMomentum", 3:"kindVolatility", 4:"kindZScore",
+                          5:"kindEma", 6:"kindRsi", 7:"kindOfi", 8:"kindImbalance", 10:"kindAutocorr",
+                          11:"kindRangePos", 12:"kindIlliquidity", 13:"kindFlowPressure" };
 const JOB_KEY = { idle:"stIdle", queued:"stQueued", running:"running", done:"stDone", failed:"failed" };
 const MOVE_KEY = { deposit:"dep", withdraw:"wd", dividend:"dividend", fee:"fee", interest:"interest",
                    subscribe:"subscribe", redeem:"redeem" };
 const STRAT_KEY = { idle:"stIdle", running:"running", paused:"paused", stopped:"stStopped", failed:"failed" };
 const kindName = (k) => (KIND_KEY[Number(k)] ? t(KIND_KEY[Number(k)]) : fmt(k));
+const factorName = (k) => (FACTOR_KIND_KEY[Number(k)] ? t(FACTOR_KIND_KEY[Number(k)]) : fmt(k));
 const jobName = (s) => (JOB_KEY[s] ? t(JOB_KEY[s]) : String(s === undefined || s === null ? "idle" : s));
 const stratName = (s) => (STRAT_KEY[s.state_name] ? t(STRAT_KEY[s.state_name]) : String(s.state_name || "-"));
 const signName = (v) => (Number(v) < 0 ? "-1" : "+1");
@@ -1841,7 +1882,7 @@ function showTab(k) {
   if (k === "research") loadResearch();
   if (k === "backtest") loadBacktest();
   if (k === "follow") flLoad();
-  if (k === "data") loadTape();
+  if (k === "data") { loadTape(); dqCatalog(); }
   if (k === "ops") {
     // One page now: the monitoring surface and the operational panels are panes of
     // the same dock, so opening the tab loads both sets.
@@ -6082,6 +6123,7 @@ async function loadResearch() {
     if (!r.ok) return null;
     research = await r.json();
     renderResearch();
+    loadJobHistory("rs_hist");
     return research;
   } catch (e) { return null; }
 }
@@ -6092,7 +6134,7 @@ function renderResearch() {
   const hasBest = !!j.best && Number(b.n) > 0;
   const card = (k, val) => kpi(t(k), hasBest ? val : "-");
   box.innerHTML =
-    card("kind", esc(kindName(b.kind))) +
+    card("kind", esc(factorName(b.kind))) +
     card("window", fmt(b.window)) +
     card("horizon", fmt(b.horizon)) +
     card("sign", esc(signName(b.sign))) +
@@ -6112,7 +6154,7 @@ function renderResearch() {
   if (note) note.textContent = j.note || "";
   const rows = (j.rows || []).slice(0, 20);
   tb.innerHTML = rows.length ? rows.map((r) =>
-    '<tr><td>' + esc(kindName(r.kind)) + '</td><td>' + fmt(r.window) + '</td><td>' + fmt(r.horizon) +
+    '<tr><td>' + esc(factorName(r.kind)) + '</td><td>' + fmt(r.window) + '</td><td>' + fmt(r.horizon) +
     '</td><td>' + fmt(r.n) + '</td><td>' + r6(r.ic, 4) + '</td><td>' + r6(r.rank_ic, 4) + '</td><td>' +
     pctPpm(r.hit, 2) + '</td><td>' + r6(r.turnover, 4) + '</td><td>' + m3(r.icir, 3) + '</td><td>' +
     r6(r.score, 4) + '</td></tr>').join("")
@@ -6175,8 +6217,48 @@ async function loadBacktest() {
     if (!r.ok) return null;
     backtest = await r.json();
     renderBacktest();
+    loadJobHistory("bt_hist");
     return backtest;
   } catch (e) { return null; }
+}
+async function loadJobHistory(tbId) {
+  const tb = $(tbId);
+  if (!tb) return;
+  try {
+    const r = await api("/api/jobs/history", { cache: "no-store" });
+    if (!r.ok) return;
+    const j = await r.json();
+    let rows = j.items || [];
+    rows = rows.filter((x) => tbId === "rs_hist" ? Number(x.kind) === 1 : Number(x.kind) >= 2);
+    const kindLbl = (x) => {
+      const k = Number(x.kind);
+      return k === 1 ? "research" : k === 2 ? "factor" : k === 3 ? "maker" : "portfolio";
+    };
+    const params = (x) => {
+      let s = "";
+      if (Number(x.kind) !== 1) {
+        s += "k" + x.factor_kind + " w" + x.window + " s" + x.sign + " th" + x.threshold_ppm + " fee" + x.fee_ppm;
+      } else {
+        s += "-";
+      }
+      if (Number(x.kind) === 4) {
+        s += " em" + x.exec_mode + " eb" + x.exec_bars + " rb" + x.rebalance_bars + " b" + x.buckets +
+             " rt" + x.rebalance_threshold_ppm;
+      }
+      return s;
+    };
+    const result = (x) => {
+      if (Number(x.kind) === 1) return fmt(x.rows_n) + " rows";
+      return pctPpm(x.return_ppm, 4) + " / ex " + pctPpm(x.excess_ppm, 4) + " / tr " + fmt(x.trades) +
+             " / fee " + (Number(x.fees || 0) / 1e6).toFixed(2);
+    };
+    tb.innerHTML = rows.length ? rows.slice(0, 12).map((x) =>
+      '<tr><td>' + fmt(x.id) + '</td><td>' + esc(kindLbl(x)) + '</td><td>' + esc(jobName(x.state)) +
+      '</td><td>' + esc(params(x)) + '</td><td>' + esc(result(x)) + '</td><td>' +
+      esc((Number(x.param_hash) >>> 0).toString(16)) + '</td><td>' + esc(x.tape || "") + '</td><td>' +
+      esc(x.note || "") + '</td></tr>').join("")
+      : '<tr><td colspan="8" class="empty">' + t("noData") + '</td></tr>';
+  } catch (e) { /* ignore */ }
 }
 function renderBacktest() {
   const box = $("bt_kpis");
@@ -6193,6 +6275,8 @@ function renderBacktest() {
     kpi(t("btCalmar"), metric("calmar_ppm", (v) => r6(v, 2))) +
     kpi(t("btMaxDd"), metric("max_dd_ppm", (v) => pctPpm(v, 4))) +
     kpi(t("btBenchmark"), metric("benchmark_return_ppm", (v) => pctPpm(v, 4))) +
+    kpi(t("btExcess"), '<span class="' + tint(j.excess_ppm) + '">' + metric("excess_ppm", (v) => pctPpm(v, 4)) + "</span>") +
+    kpi(t("btInfoRatio"), metric("info_ratio_milli", (v) => m3(v, 2))) +
     kpi(t("btWin"), metric("win_ppm", (v) => pctPpm(v, 2))) +
     kpi(t("turnover"), metric("turnover", money)) +
     kpi(t("fees"), metric("fees", money)) +
@@ -6200,7 +6284,9 @@ function renderBacktest() {
     kpi(t("btTrades"), metric("trades", fmt)) +
     (has("reprices") ? kpi(t("btReprice"), metric("reprices", fmt)) + kpi(t("btCancel"), metric("cancels", fmt)) +
                            kpi(t("btAhead"), metric("max_ahead", fmt))
-                     : "");
+                     : "") +
+    (Number(j.rebalances) > 0 ? kpi(t("btRebalances"), fmt(j.rebalances)) + kpi(t("btBlocked"), fmt(j.blocked)) +
+                               kpi(t("btThresholdSkips"), fmt(j.threshold_skips)) : "");
   setPill("bt_status", j.state || "idle");
   const pill = $("bt_status");
   if (pill) pill.title = j.note || "";
@@ -6209,16 +6295,41 @@ function renderBacktest() {
   const curve = j.curve || [];
   drawCurve($("bt_equity"), curve, "eq", "#58a6ff");
   drawCurve($("bt_dd"), curve, "dd", "#f85149");
+  const yrows = j.years || [];
+  if ($("bt_year_rows")) {
+    $("bt_year_rows").innerHTML = yrows.length ? yrows.map((r) =>
+      '<tr><td>' + esc(String(r.y)) + '</td><td>' + pctPpm(r.ret, 4) + '</td></tr>').join("")
+      : '<tr><td colspan="2" class="empty">' + t("noData") + '</td></tr>';
+  }
+  const mrows = j.months || [];
+  if ($("bt_month_rows")) {
+    $("bt_month_rows").innerHTML = mrows.length ? mrows.map((r) =>
+      '<tr><td>' + esc(String(r.y) + "-" + String(r.m).padStart(2, "0")) + '</td><td>' + pctPpm(r.ret, 4) +
+      '</td></tr>').join("") : '<tr><td colspan="2" class="empty">' + t("noData") + '</td></tr>';
+  }
+  const dds = j.dd || [];
+  if ($("bt_dd_rows")) {
+    $("bt_dd_rows").innerHTML = dds.length ? dds.map((r, i) =>
+      '<tr><td>' + (i + 1) + '</td><td>' + fmt(r.peak) + '</td><td>' + fmt(r.trough) + '</td><td>' +
+      (Number(r.recover) >= 0 ? fmt(r.recover) : esc(t("btUnrecovered"))) + '</td><td>' + pctPpm(r.depth, 3) +
+      '</td><td>' + fmt(r.length) + '</td><td>' + fmt(r.to_trough) + '</td><td>' +
+      (Number(r.recovery) >= 0 ? fmt(r.recovery) : "-") + '</td></tr>').join("")
+      : '<tr><td colspan="8" class="empty">' + t("noData") + '</td></tr>';
+  }
 }
-// A maker run ignores the factor-only inputs; hide them so the form matches
-// the request instead of asking for a window that will be dropped.
+// Hide mode-specific inputs so the form matches the request.
 function syncBtMode() {
-  const maker = num("bt_mode") === 1;
+  const mode = num("bt_mode");
+  const maker = mode === 1;
+  const port = mode === 2;
   for (const id of ["bt_kind", "bt_window", "bt_sign", "bt_threshold"]) {
     const el = $(id);
     if (!el) continue;
     const lab = el.closest("label");
     if (lab) lab.style.display = maker ? "none" : "";
+  }
+  for (const el of document.querySelectorAll("label.bt-port")) {
+    el.style.display = port ? "" : "none";
   }
   const mc = $("bt_maker_cooldown");
   if (mc) {
@@ -6232,9 +6343,10 @@ async function runBacktest(ev) {
   if (btn) btn.disabled = true;
   try {
     const cash = Number($("bt_cash").value || 0);
-    const res = await call("/api/backtest", {
+    const mode = num("bt_mode");
+    const body = {
       tape: ($("bt_tape").value || "").trim(),
-      mode: num("bt_mode"),
+      mode,
       name: num("bt_name"),
       kind: num("bt_kind"),
       window: num("bt_window"),
@@ -6244,7 +6356,20 @@ async function runBacktest(ev) {
       maker_cooldown_us: num("bt_maker_cooldown"),
       fee_ppm: num("bt_fee"),
       cash: Math.round(cash * 1e6)
-    }, t("backtestRun"));
+    };
+    if (mode === 2) {
+      body.exec_mode = num("bt_exec_mode");
+      body.exec_bars = num("bt_exec_bars");
+      body.rebalance_bars = num("bt_rebalance_bars");
+      body.buckets = num("bt_buckets");
+      body.rebalance_threshold_ppm = num("bt_reb_thresh");
+      body.max_spread_ppm = num("bt_max_spread");
+      body.min_top_qty = num("bt_min_top_qty");
+      body.slippage_ppm = num("bt_slippage");
+      body.allow_short = num("bt_allow_short");
+      body.skip_locked = num("bt_skip_locked");
+    }
+    const res = await call("/api/backtest", body, t("backtestRun"));
     if (res.ok) {
       backtestJobId = Number(res.j.id || 0);
       if (res.j.state) setPill("bt_status", res.j.state);
@@ -8338,6 +8463,36 @@ async function dqGetJSON(path) {
 const DQ_FILL = ["real", "head", "tail", "susp", "interior"];
 const DQ_FILL_KEY = ["dqFillReal", "dqFillHead", "dqFillTail", "dqFillSusp", "dqFillInterior"];
 
+async function dqCatalog() {
+  const dir = $("dq_cat_dir");
+  if (!dir) return;
+  const q = new URLSearchParams({
+    dir: (dir.value || "").trim() || "run/data",
+    max_age_sec: ($("dq_cat_age") && $("dq_cat_age").value) || "86400"
+  });
+  const { ok, j, status } = await dqGetJSON("/api/data/catalog?" + q.toString());
+  if (!ok) {
+    $("dq_cat_meta").textContent = j.msg || ("HTTP " + status);
+    $("dq_cat_kpis").innerHTML = "";
+    $("dq_cat_rows").innerHTML = "";
+    return;
+  }
+  const items = j.items || [];
+  const fresh = items.filter((x) => Number(x.fresh)).length;
+  const bad = items.filter((x) => !Number(x.schema_ok)).length;
+  $("dq_cat_meta").textContent = j.dir + " · " + items.length + " files";
+  $("dq_cat_kpis").innerHTML =
+    kpi(t("dqPathCol"), fmt(items.length)) + kpi(t("dqFreshOk"), fmt(fresh)) +
+    kpi(t("dqFreshStale"), fmt(items.length - fresh)) + kpi(t("dqSchemaBad"), fmt(bad));
+  $("dq_cat_rows").innerHTML = items.length ? items.map((x) =>
+    '<tr><td>' + esc(x.path) + '</td><td>' + esc(x.kind) + '</td><td>' + fmt(x.rows) + '</td><td>' +
+    fmt(x.bytes) + '</td><td>' + fmt(x.age_sec) + '</td><td>' +
+    esc(t(Number(x.fresh) ? "dqFreshOk" : "dqFreshStale")) + '</td><td>' +
+    esc(t(Number(x.schema_ok) ? "dqSchemaOk" : "dqSchemaBad")) + '</td><td>' +
+    esc(x.columns || x.note || "") + '</td></tr>').join("")
+    : '<tr><td colspan="8" class="empty">' + t("dqCatalogEmpty") + '</td></tr>';
+}
+
 async function dqQuality() {
   const p = $("dq_q_path").value.trim();
   if (!p) { toast(t("dqPath"), false); return; }
@@ -9119,6 +9274,7 @@ Object.assign(window, {
     dqScore,
     dqFuse,
     dqChecks,
+    dqCatalog,
     ctLoad,
     ctStart,
     ctRun,

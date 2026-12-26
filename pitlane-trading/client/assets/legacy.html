@@ -158,6 +158,8 @@
             <option value="3" data-t="kindVolatility">波动率</option><option value="4" data-t="kindZScore">ZScore</option>
             <option value="5" data-t="kindEma">EMA</option><option value="6" data-t="kindRsi">RSI</option>
             <option value="7" data-t="kindOfi">OFI</option><option value="8" data-t="kindImbalance">不平衡</option>
+            <option value="10" data-t="kindAutocorr">自相关</option><option value="11" data-t="kindRangePos">区间位置</option>
+            <option value="12" data-t="kindIlliquidity">非流动性</option><option value="13" data-t="kindFlowPressure">订单流压力</option>
             <option value="9" data-t="kindPair">配对价差</option></select></label>
           <label><span data-t="window">窗口</span><input id="st_window" type="number" min="2" max="256" value="16"></label>
           <label><span data-t="sign">方向</span><select id="st_sign">
@@ -205,6 +207,7 @@
       </div>
       <div class="hint" data-t="tapeHint">tape 留空时使用守护进程当前的 tape。</div>
       <div class="hint" data-t="sameHint">选出的因子使用与策略进程相同的策略逻辑重新计算，同路径成交会写入结果。</div>
+      <div class="hint" data-t="rsKindsHint">研究网格覆盖 12 类因子，包括收益率、动量、波动率、ZScore、EMA、RSI、OFI、盘口不平衡、收益自相关、区间位置、非流动性与订单流压力。</div>
       <div class="hint" id="rs_note"></div>
     </div>
     <div class="kpis" id="rs_best"></div>
@@ -216,6 +219,13 @@
         <th data-t="score">评分</th></tr></thead>
         <tbody id="rs_rows"></tbody></table>
     </div>
+    <div class="card span12">
+      <h2 data-t="jobHistoryTitle">最近任务</h2>
+      <table><thead><tr><th data-t="jobId">ID</th><th data-t="jobKind">类型</th><th data-t="jobState">状态</th>
+        <th data-t="jobParams">参数</th><th data-t="jobResult">结果</th><th data-t="jobHash">参数哈希</th>
+        <th data-t="tape">tape 路径</th><th data-t="note">备注</th></tr></thead>
+        <tbody id="rs_hist"></tbody></table>
+    </div>
   </section>
 
   <!-- ================= backtest ================= -->
@@ -226,24 +236,42 @@
         <label><span data-t="name">合约</span><input id="bt_name" type="number" min="0" value="1"></label>
         <label><span data-t="btMode">策略</span><select id="bt_mode" onchange="syncBtMode()">
           <option value="0" data-t="btModeFactor">因子</option>
-          <option value="1" data-t="btModeMaker">被动做市</option></select></label>
+          <option value="1" data-t="btModeMaker">被动做市</option>
+          <option value="2" data-t="btModePortfolio">可实现组合</option></select></label>
         <label><span data-t="kind">类型</span><select id="bt_kind">
           <option value="1" data-t="kindReturn">收益率</option><option value="2" data-t="kindMomentum">动量</option>
           <option value="3" data-t="kindVolatility">波动率</option><option value="4" data-t="kindZScore">ZScore</option>
           <option value="5" data-t="kindEma">EMA</option><option value="6" data-t="kindRsi">RSI</option>
-          <option value="7" data-t="kindOfi">OFI</option><option value="8" data-t="kindImbalance">不平衡</option></select></label>
+          <option value="7" data-t="kindOfi">OFI</option><option value="8" data-t="kindImbalance">不平衡</option>
+          <option value="10" data-t="kindAutocorr">自相关</option><option value="11" data-t="kindRangePos">区间位置</option>
+          <option value="12" data-t="kindIlliquidity">非流动性</option><option value="13" data-t="kindFlowPressure">订单流压力</option></select></label>
         <label><span data-t="window">窗口</span><input id="bt_window" type="number" min="2" max="256" value="16"></label>
         <label><span data-t="sign">方向</span><select id="bt_sign">
           <option value="1">+1</option><option value="-1">-1</option></select></label>
         <label><span data-t="threshold">阈值 ppm</span><input id="bt_threshold" type="number" min="1" value="10"></label>
         <label><span data-t="qty">数量</span><input id="bt_qty" type="number" min="1" value="1"></label>
         <label><span data-t="btMakerCooldown">做市冷却 µs（0=不限）</span><input id="bt_maker_cooldown" type="number" min="0" value="0"></label>
+        <label class="bt-port"><span data-t="btExecMode">成交模式</span><select id="bt_exec_mode">
+          <option value="0" data-t="btExecTouch">同 bar 对手价</option><option value="1" data-t="btExecNext">次 bar 对手价</option>
+          <option value="2" data-t="btExecTwap">TWAP</option><option value="3" data-t="btExecVwap">VWAP</option></select></label>
+        <label class="bt-port"><span data-t="btExecBars">执行 bars</span><input id="bt_exec_bars" type="number" min="1" max="32" value="3"></label>
+        <label class="bt-port"><span data-t="btRebalanceBars">调仓间隔 bars</span><input id="bt_rebalance_bars" type="number" min="1" max="256" value="1"></label>
+        <label class="bt-port"><span data-t="btBuckets">错峰分仓</span><input id="bt_buckets" type="number" min="1" max="10" value="1"></label>
+        <label class="bt-port"><span data-t="btRebThresh">调仓阈值 ppm</span><input id="bt_reb_thresh" type="number" min="0" value="0"></label>
+        <label class="bt-port"><span data-t="btMaxSpread">价差上限 ppm</span><input id="bt_max_spread" type="number" min="0" value="0"></label>
+        <label class="bt-port"><span data-t="btMinTopQty">最小盘口量</span><input id="bt_min_top_qty" type="number" min="0" value="1"></label>
+        <label class="bt-port"><span data-t="btSlippage">滑点 ppm</span><input id="bt_slippage" type="number" min="0" value="0"></label>
+        <label class="bt-port"><span data-t="btAllowShort">允许做空</span><select id="bt_allow_short">
+          <option value="1" data-t="on">开</option><option value="0" data-t="off">关</option></select></label>
+        <label class="bt-port"><span data-t="btSkipLocked">跳过锁价盘口</span><select id="bt_skip_locked">
+          <option value="0" data-t="off">关</option><option value="1" data-t="on">开</option></select></label>
         <label><span data-t="feePpm">手续费 ppm</span><input id="bt_fee" type="number" min="0" value="2"></label>
         <label><span data-t="cash">现金</span><input id="bt_cash" type="number" min="1" value="100000"></label>
         <button type="submit" data-t="backtestRun">运行回测</button>
         <span id="bt_status" class="pill">-</span>
       </form>
       <div class="hint" data-t="btSameHint">回测与独立策略进程使用同一套策略逻辑：即时行情按报价撮合，逐笔行情按订单簿队列撮合。</div>
+      <div class="hint" data-t="btPortHint">「可实现组合」按目标权重模拟：支持可交易过滤、最小调仓阈值、错峰分仓与同 bar / 次 bar / TWAP / VWAP 成交。</div>
       <div class="hint" id="bt_note"></div>
     </div>
     <div class="kpis" id="bt_kpis"></div>
@@ -255,10 +283,47 @@
       <h2 data-t="btDd">回撤 ppm</h2>
       <canvas id="bt_dd" class="chart mini"></canvas>
     </div>
+    <div class="card span6">
+      <h2 data-t="btYears">年度收益</h2>
+      <table><thead><tr><th data-t="btPeriod">期间</th><th data-t="btReturn">收益率</th></tr></thead>
+        <tbody id="bt_year_rows"></tbody></table>
+    </div>
+    <div class="card span6">
+      <h2 data-t="btMonths">月度收益</h2>
+      <table><thead><tr><th data-t="btPeriod">期间</th><th data-t="btReturn">收益率</th></tr></thead>
+        <tbody id="bt_month_rows"></tbody></table>
+    </div>
+    <div class="card span12">
+      <h2 data-t="btDrawdowns">回撤区间</h2>
+      <table><thead><tr><th>#</th><th data-t="btPeak">高点</th><th data-t="btTrough">低点</th>
+        <th data-t="btRecover">修复</th><th data-t="btDepth">深度</th><th data-t="btLength">长度</th>
+        <th data-t="btToTrough">至低点</th><th data-t="btRecovery">修复期</th></tr></thead>
+        <tbody id="bt_dd_rows"></tbody></table>
+    </div>
+    <div class="card span12">
+      <h2 data-t="jobHistoryTitle">最近任务</h2>
+      <table><thead><tr><th data-t="jobId">ID</th><th data-t="jobKind">类型</th><th data-t="jobState">状态</th>
+        <th data-t="jobParams">参数</th><th data-t="jobResult">结果</th><th data-t="jobHash">参数哈希</th>
+        <th data-t="tape">tape 路径</th><th data-t="note">备注</th></tr></thead>
+        <tbody id="bt_hist"></tbody></table>
+    </div>
   </section>
 
   <!-- ================= data ================= -->
   <section id="p-data" class="hidden">
+    <div class="card span12">
+      <h2><span data-t="dqCatalogTitle">数据目录与血缘</span> <span class="hint" id="dq_cat_meta"></span></h2>
+      <div class="toolbar" style="margin:0 0 8px">
+        <label style="width:320px"><span data-t="dqCatalogDir">数据目录</span><input id="dq_cat_dir" value="run/data" placeholder="run/data"></label>
+        <label><span data-t="dqCatalogAge">新鲜阈值 s</span><input id="dq_cat_age" type="number" min="0" value="86400"></label>
+        <button class="sm" onclick="dqCatalog()" data-t="dqCatalogRefresh">扫描目录</button>
+      </div>
+      <div class="kpis" id="dq_cat_kpis"></div>
+      <table><thead><tr><th data-t="dqPathCol">文件</th><th data-t="dqKindCol">类型</th>
+        <th data-t="dqRows">行数</th><th data-t="dqBytes">大小</th><th data-t="dqAgeSec">年龄 s</th>
+        <th data-t="dqFresh">新鲜度</th><th data-t="dqSchema">结构</th>
+        <th data-t="dqColumns">列 / 结构</th></tr></thead><tbody id="dq_cat_rows"></tbody></table>
+    </div>
     <div class="card span12">
       <h2><span data-t="dqQuality">数据质量检查</span> <span class="hint" id="dq_q_meta"></span></h2>
       <div class="toolbar" style="margin:0 0 8px">

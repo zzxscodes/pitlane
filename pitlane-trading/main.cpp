@@ -453,6 +453,18 @@ int main(int argc, char** argv) {
         std::fprintf(stderr, "--maker needs --backtest\n");
         return 2;
     }
+    trading_app::PortfolioOpts portfolio{};
+    portfolio.on = opt.portfolio;
+    portfolio.exec_mode = static_cast<uint8_t>(opt.exec_mode);
+    portfolio.exec_bars = static_cast<uint8_t>(opt.exec_bars);
+    portfolio.rebalance_bars = static_cast<int32_t>(opt.rebalance_bars);
+    portfolio.buckets = static_cast<uint8_t>(opt.buckets);
+    portfolio.rebalance_threshold_ppm = opt.rebalance_threshold_ppm;
+    portfolio.max_spread_ppm = opt.max_spread_ppm;
+    portfolio.min_top_qty = opt.min_top_qty;
+    portfolio.slippage_ppm = opt.slippage_ppm;
+    portfolio.allow_short = opt.allow_short != 0 ? 1 : 0;
+    portfolio.skip_locked = opt.skip_locked != 0 ? 1 : 0;
     auto& study_path = opt.study_path;
     auto& out_path = opt.out_path;
     auto& web_root = opt.web_root;
@@ -482,6 +494,7 @@ int main(int argc, char** argv) {
 
     if (!web_root) web_root = web_root_default();
 
+    if (opt.data_catalog_dir) return trading_app::run_data_catalog(opt.data_catalog_dir);
     if (convert_src) return trading_app::run_convert(convert_src, out_path, tape_format, name_filter);
     if (md_export_src) return trading_app::run_md_export(md_export_src, out_path, tape_format);
     
@@ -872,8 +885,8 @@ int main(int argc, char** argv) {
             return 2;
         }
         if (backtest) {
-            return run_backtest(acct, strat, vc, tape_path, study_path, record_path, name_filter, maker, opt.fee_ppm,
-                                web_port > 0, web_port, web_root, ops_conf, web_bind, &pit, sys_conf);
+            return run_backtest(acct, strat, vc, tape_path, study_path, record_path, name_filter, maker, portfolio,
+                                opt.fee_ppm, web_port > 0, web_port, web_root, ops_conf, web_bind, &pit, sys_conf);
         }
         if (full) {
             pitlane::FlowCfg fcfg{};

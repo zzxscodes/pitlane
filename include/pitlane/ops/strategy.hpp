@@ -165,7 +165,7 @@ public:
         while (len < kIdCap && s.id[len]) ++len;
         if (len >= kIdCap) return -1;
         if (find(s.id) >= 0) return -1;
-        if (s.kind < 1 || s.kind > kStratPairKind) return -1;
+        if (!((s.kind >= 1 && s.kind <= 8) || (s.kind >= 10 && s.kind <= 13) || s.kind == kStratPairKind)) return -1;
         if (s.window < 2 || s.window > 256) return -1;
         if (s.sign != 1 && s.sign != -1) return -1;
         if (s.threshold_ppm <= 0 || s.qty <= 0 || s.cooldown_us < 0) return -1;

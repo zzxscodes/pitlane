@@ -73,7 +73,7 @@ public:
         pn_ = 0;
         if (!tape || n < 2) return false;
         if (cfg.cash <= 0 || cfg.qty <= 0 || cfg.window < 1 || cfg.window > 256) return false;
-        if (cfg.kind < 1 || cfg.kind > 8) return false;
+        if (!((cfg.kind >= 1 && cfg.kind <= 8) || (cfg.kind >= 10 && cfg.kind <= 13))) return false;
         if (cfg.stride < 1) return false;
 
         FactorEngine<1, 256> eng;

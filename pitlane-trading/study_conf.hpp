@@ -138,7 +138,7 @@ inline bool study_conf_load(const char* path, StudyCfg& cfg) {
     }
     std::fclose(f);
     if (bad) return false;
-    if (out.kind < 1 || out.kind > 8) return false;
+    if (!((out.kind >= 1 && out.kind <= 8) || (out.kind >= 10 && out.kind <= 13))) return false;
     if (out.window < 2 || out.window > 2048) return false;
     if (out.sign != 1 && out.sign != -1) return false;
     if (out.signal_ppm < 1 || out.signal_ppm > 1000000000ll) return false;

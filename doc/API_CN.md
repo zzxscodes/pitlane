@@ -37,7 +37,7 @@
 | 系统总览 | 运维 |
 | --- | --- |
 | ![系统总览页](images/console-systems-zh.jpg) | ![运维页](images/console-ops-zh.jpg) |
-| ![交易页](images/console-trade-20261226-zh.jpg) | ![研究页](images/console-research-zh.jpg) |
+| ![交易页](images/console-trade-20261226-zh.jpg) | ![研究页](images/console-research-20261226-zh.jpg) |
 
 数据页除块式 tape 查看外，还提供行情/成交/委托质量检查、清洗导出、带会场时段的分钟线、分钟完整度、日频打分、多源融合与数据文件新鲜度检查；清算页包含清算任务、终表、结算明细/托管对账（含 A/B 类字段）、ETF 申赎展开与账户日费用拆分；跟随页展示交易记录盈亏，支持收盘/开盘/昨收/TWAP/VWAP 估值、实盘持仓与动态规模，以及模型/实盘净值合并报告。
 

@@ -20,7 +20,11 @@ enum class FactorKind : uint8_t {
     Ema = 5,
     Rsi = 6,
     Ofi = 7,
-    Imbalance = 8
+    Imbalance = 8,
+    Autocorr = 10,
+    RangePos = 11,
+    Illiquidity = 12,
+    FlowPressure = 13
 };
 
 struct FactorSpec {
@@ -183,6 +187,90 @@ public:
                 out.stamp_us = qts_[qidx_at(0)];
                 break;
             }
+            case FactorKind::Autocorr: {
+                if (w < 3) return not_ready(out);
+                int64_t cov = 0;
+                int64_t var = 0;
+                int64_t prev = 0;
+                for (int k = 0; k + 1 < w; ++k) {
+                    const int64_t a = px_[px_index(k)];
+                    const int64_t b = px_[px_index(k + 1)];
+                    if (b <= 0) continue;
+                    const int64_t r = mul_div(sat_sub(a, b), scale, b);
+                    var = sat_add(var, mul_div(r, r, scale));
+                    if (k > 0) cov = sat_add(cov, mul_div(r, prev, scale));
+                    prev = r;
+                }
+                int64_t v = var > 0 ? mul_div(cov, scale, var) : 0;
+                if (v > scale) v = scale;
+                else if (v < -scale) v = -scale;
+                out.value = v;
+                out.stamp_us = ts_[px_index(0)];
+                break;
+            }
+            case FactorKind::RangePos: {
+                if (w < 2) return not_ready(out);
+                int64_t hi = px_[px_index(0)];
+                int64_t lo = hi;
+                for (int k = 1; k < w; ++k) {
+                    const int64_t x = px_[px_index(k)];
+                    if (x > hi) hi = x;
+                    if (x < lo) lo = x;
+                }
+                const int64_t range = sat_sub(hi, lo);
+                if (range <= 0) {
+                    out.value = 0;
+                } else {
+                    const int64_t p0 = px_[px_index(0)];
+                    const int64_t num = sat_sub(sat_add(p0, p0), sat_add(hi, lo));
+                    int64_t v = mul_div(num, scale, range);
+                    if (v > scale) v = scale;
+                    else if (v < -scale) v = -scale;
+                    out.value = v;
+                }
+                out.stamp_us = ts_[px_index(0)];
+                break;
+            }
+            case FactorKind::Illiquidity: {
+                if (w < 2 || qcount_ < 1) return not_ready(out);
+                int64_t abs_sum = 0;
+                for (int k = 0; k + 1 < w; ++k) {
+                    const int64_t a = px_[px_index(k)];
+                    const int64_t b = px_[px_index(k + 1)];
+                    if (b <= 0) continue;
+                    int64_t d = sat_sub(a, b);
+                    if (d < 0) d = -d;
+                    abs_sum = sat_add(abs_sum, mul_div(d, scale, b));
+                }
+                const int64_t avg_ret = abs_sum / (w - 1);
+                const int qw = w < qcount_ ? w : qcount_;
+                int64_t depth_sum = 0;
+                for (int k = 0; k < qw; ++k) {
+                    const int i = qidx_at(k);
+                    depth_sum = sat_add(depth_sum, sat_add(bidq_[i], askq_[i]));
+                }
+                const int64_t depth = qw > 0 ? depth_sum / qw : 0;
+                out.value = mul_div(avg_ret, scale, depth > 0 ? depth : 1);
+                out.stamp_us = ts_[px_index(0)];
+                break;
+            }
+            case FactorKind::FlowPressure: {
+                const int qw = w < qcount_ ? w : qcount_;
+                if (qw < 2) return not_ready(out);
+                int64_t sum = 0;
+                for (int k = 0; k + 1 < qw; ++k) {
+                    TopSnap a{};
+                    TopSnap b{};
+                    quote_at(k + 1, a);
+                    quote_at(k, b);
+                    const int64_t ofi = ofi_step(a, b);
+                    const int64_t denom = sat_add(b.bid_sz, b.ask_sz);
+                    sum = sat_add(sum, mul_div(ofi, scale, denom > 0 ? denom : 1));
+                }
+                out.value = sum / (qw - 1);
+                out.stamp_us = qts_[qidx_at(0)];
+                break;
+            }
             default:
                 return not_ready(out);
         }
@@ -195,7 +283,7 @@ public:
     int quotes() const noexcept { return qcount_; }
 
 private:
-    static bool kind_ok(uint8_t k) noexcept { return k >= 1 && k <= 8; }
+    static bool kind_ok(uint8_t k) noexcept { return (k >= 1 && k <= 8) || (k >= 10 && k <= 13); }
 
     static bool not_ready(FactorValue& out) noexcept {
         out.ready = 0;

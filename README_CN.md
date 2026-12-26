@@ -30,7 +30,7 @@ cmake -S pitlane-trading -B build-trading && cmake --build build-trading -j
 | 交易 | 系统总览 |
 | --- | --- |
 | ![交易页](doc/images/console-trade-20261226-zh.jpg) | ![系统总览页](doc/images/console-systems-zh.jpg) |
-| ![运维页](doc/images/console-ops-zh.jpg) | ![研究页](doc/images/console-research-zh.jpg) |
+| ![运维页](doc/images/console-ops-zh.jpg) | ![研究页](doc/images/console-research-20261226-zh.jpg) |
 
 调用约定见 `doc/API_CN.md`，请求参考见 `doc/web-api_CN.md`。带侧栏的静态文档在 `doc/site/zh/`：可打开本地文件、安装后的 `share/doc/pitlane/site/zh/`，或仓库的 GitHub Pages（在 `github.com/.../blob/...` 里点开 HTML 只会看到源码）。改库后请更新文档并执行 `python3 doc/gen_site.py`；docs CI 会重新生成并对 `doc/site` 做 diff，站点或截图（`doc/images`）不同步就会失败。
 

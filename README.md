@@ -30,7 +30,7 @@ One console page covers several independent trading centers: on-demand quotes an
 | Trade | Systems overview |
 | --- | --- |
 | ![Trade tab](doc/images/console-trade-20261226-en.jpg) | ![Systems overview](doc/images/console-systems-en.jpg) |
-| ![Operations tab](doc/images/console-ops-en.jpg) | ![Research tab](doc/images/console-research-en.jpg) |
+| ![Operations tab](doc/images/console-ops-en.jpg) | ![Research tab](doc/images/console-research-20261226-en.jpg) |
 
 The call guide is `doc/API.md` and the request reference is `doc/web-api.md`. The sidebar site lives in `doc/site/en/`: open it locally, from the installed `share/doc/pitlane/site/en/`, or on GitHub Pages (opening the HTML under `github.com/.../blob/...` shows source only). After a library change, update the guides and run `python3 doc/gen_site.py`; the docs CI job reruns the generator and fails on any `doc/site` diff, including the screenshots referenced from `doc/images`.
 

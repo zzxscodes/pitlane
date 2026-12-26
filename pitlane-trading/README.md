@@ -11,7 +11,7 @@ Every panel reads the same rings, books, and strategy slots the C++ calls use; m
 | Systems overview | Ops |
 | --- | --- |
 | ![Systems overview](../doc/images/console-systems-en.jpg) | ![Ops tab](../doc/images/console-ops-en.jpg) |
-| ![Trade tab](../doc/images/console-trade-20261226-en.jpg) | ![Research tab](../doc/images/console-research-en.jpg) |
+| ![Trade tab](../doc/images/console-trade-20261226-en.jpg) | ![Research tab](../doc/images/console-research-20261226-en.jpg) |
 
 ## Unified strategy performance and charts
 
@@ -39,7 +39,7 @@ The endpoints are `POST /api/netting`, `POST /api/unlock`, `POST /api/pair/order
 
 ## Data governance, clearing tasks, and strategy-following panels
 
-The top of the Data tab adds quote, trade, and order quality checks (`GET /api/data/quality?kind=quote|trade|order`, optional `session=` to drop ticks outside venue hours), cleaned CSV export (`POST /api/data/clean`), minute bars (`GET /api/data/minbar`, with the same session filter), post-close minute completeness (`GET /api/data/complete`), daily-bar scoring against a reference file (`GET /api/data/score`; the RMS of relative field errors, threshold 10000 ppm, low-quality when at least 5% of names exceed it), multi-source fusion (`GET /api/data/fuse`; quote/trade pick the lowest score versus the reference, order files rank by row count), and file checks (`GET /api/data/checks`) that read `run/data_checks.conf`. Sample files live under `run/data/`. The cores are `ops/data_quality.hpp` and `ops/data_fuse.hpp`.
+The top of the Data tab adds quote, trade, and order quality checks (`GET /api/data/quality?kind=quote|trade|order`, optional `session=` to drop ticks outside venue hours), cleaned CSV export (`POST /api/data/clean`), minute bars (`GET /api/data/minbar`, with the same session filter), post-close minute completeness (`GET /api/data/complete`), daily-bar scoring against a reference file (`GET /api/data/score`; the RMS of relative field errors, threshold 10000 ppm, low-quality when at least 5% of names exceed it), multi-source fusion (`GET /api/data/fuse`; quote/trade pick the lowest score versus the reference, order files rank by row count), and file checks (`GET /api/data/checks`) that read `run/data_checks.conf`, plus the data catalog/lineage panel (`GET /api/data/catalog?dir=run/data&max_age_sec=86400`) that classifies CSV/quote-tape/block/MBO/Parquet files, checks CSV schemas, bounded row counts, size, age and freshness; `--data-catalog DIR` prints the same listing. Sample files live under `run/data/`. The cores are `ops/data_quality.hpp`, `ops/data_fuse.hpp` and `ops/data_catalog.hpp`.
 
 The Clearing tab adds clearing tasks, the final report, settlement-detail/custody reconciliation, ETF creation/redemption expansion, and account-day fee split: `GET/POST /api/clearing/task` manages daily/realsub boards (the five-step `import/clear/eval/verify/report` state machine, step masks, date/trader/product/strategy/account/symbol filters, failure mask, cancel, and a fixed 16-slot history); `GET /api/clearing/report` builds the final report from settled days (NAV change, YTD, settle/close PnL, cumulative PnL, cumulative NAV, current/historical max drawdown, product scale, warning/stop distance, CSV export); `POST /api/clearing/statement` parses multi-broker settlement details and custody valuation, including A/B class shares and unit NAV; `POST /api/clearing/etf` expands a basket (`cash_sub` 0 forbid / 1 allow / 2 must / 3 refund, estimate cash on T, next-day cash difference, same-market shortfall as T cash-sub plus T+2 cover, cross-market cash at the component mark with premium/discount, transfer fee 250 ppm of delivered quantity); `POST /api/clearing/fee-split` allocates an account-day fee total across symbols by amount, then quantity. The cores are `clear/task.hpp`, `clear/report_pack.hpp`, `clear/statement_detail.hpp`, `clear/etf_pr.hpp`, and `clear/fee_split.hpp`.
 
@@ -535,6 +535,34 @@ Depth `.mbo` tapes use the order-book queue matcher; quote tapes synthesize
 prints from `last_px`. `--maker-cooldown-us` (default 0; 1000 is a sensible live
 value) bounds cancel/replace churn for one maker order; the console backtest
 page exposes the same knob in its passive-maker mode.
+
+`--backtest --portfolio` (console backtest `mode:2`, “realizable portfolio”)
+runs the cold-path target-weight engine in `study/portfolio_backtest.hpp`:
+intraday marks from quotes, tradability filters (invalid/crossed/locked book,
+`min_top_qty`, `max_spread_ppm`), a minimum `rebalance_threshold_ppm`,
+`rebalance_bars` with 1..10 staggered `buckets`, and `exec_mode` 0 same-bar
+touch, 1 next-bar touch, 2 TWAP, 3 VWAP (historical depth shape), plus
+`exec_bars`, `slippage_ppm`, `fee_ppm`, and `allow_short`. Blocked slices retry
+on the next tradable bar. The engine allocates no memory per bar and uses no
+floating point; the live trading thread never calls it. The report model in
+`study/backtest_report.hpp` emits integer benchmark/excess return, monthly
+information ratio, yearly/monthly return tables and up to eight drawdown
+episodes (peak/trough/recovery indices, depth, length, to-trough and recovery
+bars). CLI flags: `--portfolio --exec-mode N --exec-bars N --rebalance-bars N
+--buckets N --rebalance-threshold-ppm N --max-spread-ppm N --min-top-qty N
+--slippage-ppm N --allow-short 0|1 --skip-locked 0|1`.
+
+The research grid covers 12 factor kinds: the original 8 plus `kind=10`
+Autocorr, `kind=11` RangePos, `kind=12` Illiquidity and `kind=13`
+FlowPressure; `kind=9` stays reserved for pair strategies. `GET
+/api/research/factors` returns the kind metadata, `GET /api/jobs/history`
+returns the latest 16 research/factor/maker/portfolio jobs with their
+deterministic `param_hash`, and every async result carries `param_hash`; the
+Research and Backtest tabs show the recent job tables. The Data tab adds a
+catalog/lineage panel (`GET /api/data/catalog?dir=run/data`) and the CLI
+`--data-catalog DIR` prints the same classified, schema-checked and
+freshness-annotated listing. All of this stays on the cold path and leaves the
+order/matching hot path untouched.
 
 An explicit `--tape` that cannot be opened now fails the run instead of falling
 back to the demo tape; only a missing `--tape` uses the built-in synthetic tape.

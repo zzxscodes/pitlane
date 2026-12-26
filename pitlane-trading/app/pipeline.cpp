@@ -11,9 +11,12 @@
 #include "mp_share.hpp"
 #include "mp_supervisor.hpp"
 #include "ops.hpp"
+#include "ops/data_catalog.hpp"
 #include "paper_router.hpp"
 #include "research.hpp"
 #include "same_strat.hpp"
+#include "study/backtest_report.hpp"
+#include "study/portfolio_backtest.hpp"
 #include "study_conf.hpp"
 #include "pitlane/book/kernel_lane.hpp"
 #include "pitlane/book/tradelane.hpp"
@@ -41,6 +44,7 @@
 #include <ctime>
 #include <new>
 #include <string>
+#include <dirent.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <vector>
@@ -608,9 +612,9 @@ int run_paper_flow(const pitlane::Account& acct, const pitlane::StratCfg& cfg, c
 
 int run_backtest(const pitlane::Account& acct, const pitlane::StratCfg& cfg, const pitlane::VenueCfg& vc,
                  const char* tape_path, const char* study_path, const char* record_path, uint32_t name_filter,
-                 const MakerOpts& maker, int64_t fee_ppm, bool web, uint16_t web_port, const char* web_root,
-                 const char* ops_conf,
-                 const char* web_bind, const pitlane::PitConf* desk_conf, const char* sys_conf) {
+                 const MakerOpts& maker, const PortfolioOpts& portfolio, int64_t fee_ppm, bool web,
+                 uint16_t web_port, const char* web_root, const char* ops_conf, const char* web_bind,
+                 const pitlane::PitConf* desk_conf, const char* sys_conf) {
     std::vector<pitlane::Quote> tape;
     trading_study::TapeStats st{};
     // A recorded market-by-order tape is not a quote tape: the research rows
@@ -687,6 +691,92 @@ int run_backtest(const pitlane::Account& acct, const pitlane::StratCfg& cfg, con
             std::printf("result  PASS\n");
         } else {
             std::printf("result  maker path rejected (rows=%d)\n", n);
+            std::printf("result  FAIL\n");
+        }
+        std::printf("==============================================\n");
+        if (!web) return same ? 0 : 1;
+        return run_sim_flow(acct, cfg, vc, tape.data(), n, true, 3, fcfg, record_path, true, web_port, web_root,
+                            ops_conf, web_bind, tape_path, /*kernel_match=*/true, /*hub_only=*/true, desk_conf, sys_conf);
+    }
+
+    if (portfolio.on) {
+        trading_study::PortfolioSpec spec{};
+        spec.name = name_filter;
+        spec.kind = fcfg.kind;
+        spec.window = fcfg.window;
+        spec.sign = fcfg.sign;
+        spec.threshold_ppm = fcfg.signal_ppm > 0 ? fcfg.signal_ppm : 10;
+        spec.cash = flow_cash(cfg);
+        if (spec.cash < 1) spec.cash = 1000000;
+        spec.fee_ppm = fee_ppm >= 0 ? fee_ppm : 2;
+        spec.slippage_ppm = portfolio.slippage_ppm;
+        spec.exec_mode = portfolio.exec_mode;
+        spec.exec_bars = portfolio.exec_bars;
+        spec.rebalance_bars = portfolio.rebalance_bars;
+        spec.buckets = portfolio.buckets;
+        spec.rebalance_threshold_ppm = portfolio.rebalance_threshold_ppm;
+        spec.max_spread_ppm = portfolio.max_spread_ppm;
+        spec.min_top_qty = portfolio.min_top_qty;
+        spec.allow_short = portfolio.allow_short;
+        spec.skip_locked = portfolio.skip_locked;
+        trading_study::PortfolioRun run{};
+        const int n = static_cast<int>(tape.size());
+        std::vector<trading_study::PortfolioPoint> pts;
+        pts.reserve(static_cast<std::size_t>(n > 4096 ? 4096 : n));
+        const bool same = n >= 2 && trading_study::run_portfolio_tape(tape.data(), n, spec, run, &pts) && run.ok;
+        std::vector<int64_t> ts, eq, bench;
+        trading_study::BacktestReport report{};
+        if (same) {
+            ts.resize(pts.size());
+            eq.resize(pts.size());
+            bench.resize(pts.size());
+            for (std::size_t i = 0; i < pts.size(); ++i) {
+                ts[i] = pts[i].ts_us;
+                eq[i] = pts[i].equity;
+                bench[i] = pts[i].benchmark;
+            }
+            (void)trading_study::summarize(ts.data(), eq.data(), bench.data(), static_cast<int>(pts.size()),
+                                           spec.cash, report);
+        }
+        const int64_t net = same ? (run.final_equity - spec.cash) : 0;
+        const int64_t ret_ppm = (same && spec.cash > 0) ? net * 1000000 / spec.cash : 0;
+        std::printf("\n=== pitlane %s trading portfolio backtest ===\n", pitlane::kVersion);
+        std::printf("study   kind=%u window=%u sign=%d signal_ppm=%lld\n", static_cast<unsigned>(spec.kind),
+                    static_cast<unsigned>(spec.window), static_cast<int>(spec.sign),
+                    static_cast<long long>(spec.threshold_ppm));
+        std::printf("exec    mode=%u bars=%u rebalance_bars=%d buckets=%u threshold_ppm=%lld max_spread_ppm=%lld "
+                    "min_top_qty=%lld slippage_ppm=%lld allow_short=%u skip_locked=%u\n",
+                    static_cast<unsigned>(spec.exec_mode), static_cast<unsigned>(spec.exec_bars),
+                    spec.rebalance_bars, static_cast<unsigned>(spec.buckets),
+                    static_cast<long long>(spec.rebalance_threshold_ppm),
+                    static_cast<long long>(spec.max_spread_ppm), static_cast<long long>(spec.min_top_qty),
+                    static_cast<long long>(spec.slippage_ppm), static_cast<unsigned>(spec.allow_short),
+                    static_cast<unsigned>(spec.skip_locked));
+        if (same) {
+            std::printf("result  trades=%lld rebalances=%lld blocked=%lld threshold_skips=%lld cancels=%lld "
+                        "fees=%lld turnover=%lld net=%lld return_ppm=%lld equity=%lld\n",
+                        static_cast<long long>(run.trades), static_cast<long long>(run.rebalances),
+                        static_cast<long long>(run.blocked), static_cast<long long>(run.threshold_skips),
+                        static_cast<long long>(run.cancels), static_cast<long long>(run.fees),
+                        static_cast<long long>(run.turnover), static_cast<long long>(net),
+                        static_cast<long long>(ret_ppm), static_cast<long long>(run.final_equity));
+            std::printf("report  benchmark_ppm=%lld excess_ppm=%lld info_ratio_milli=%lld years=%d months=%d "
+                        "drawdowns=%d\n",
+                        static_cast<long long>(report.benchmark_return_ppm),
+                        static_cast<long long>(report.excess_ppm),
+                        static_cast<long long>(report.info_ratio_milli), report.year_n, report.month_n,
+                        report.dd_n);
+            for (int i = 0; i < report.dd_n && i < 3; ++i) {
+                const auto& d = report.dd[i];
+                std::printf("drawdown #%d depth_ppm=%lld peak=%d trough=%d recover=%d length=%d to_trough=%d "
+                            "recovery=%d\n",
+                            i + 1, static_cast<long long>(d.depth_ppm), d.peak_idx, d.trough_idx,
+                            d.recover_idx, d.length_bars, d.to_trough_bars, d.recovery_bars);
+            }
+            std::printf("note    realizable portfolio rows=%d%s\n", n, mbo_tape ? " (quote projection)" : "");
+            std::printf("result  PASS\n");
+        } else {
+            std::printf("result  portfolio path rejected (rows=%d)\n", n);
             std::printf("result  FAIL\n");
         }
         std::printf("==============================================\n");
@@ -803,6 +893,88 @@ int run_convert(const char* src, const char* out, const char* format, uint32_t n
     }
     std::printf("[convert] %s (%s) -> %s (%s) rows=%llu\n", src, res.src_kind, dst, res.dst_kind,
                 static_cast<unsigned long long>(res.rows));
+    return 0;
+}
+
+int run_data_catalog(const char* dir) {
+    if (!dir || !dir[0]) {
+        std::fprintf(stderr, "--data-catalog needs DIR\n");
+        return 2;
+    }
+    DIR* dp = ::opendir(dir);
+    if (!dp) {
+        std::fprintf(stderr, "data-catalog: open %s failed\n", dir);
+        return 2;
+    }
+    struct Item {
+        char name[256]{};
+        char kind[16]{};
+        char columns[256]{};
+        long long bytes{0};
+        long long age_sec{0};
+        long long rows{-1};
+        bool fresh{false};
+        bool schema_ok{false};
+    };
+    Item items[64]{};
+    int count = 0;
+    const int64_t now_sec = static_cast<int64_t>(std::time(nullptr));
+    while (count < 64) {
+        struct dirent* de = ::readdir(dp);
+        if (!de) break;
+        if (de->d_name[0] == '.') continue;
+        char path[700]{};
+        std::snprintf(path, sizeof path, "%s/%s", dir, de->d_name);
+        struct stat st{};
+        if (::stat(path, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+        Item& it = items[count];
+        std::snprintf(it.name, sizeof it.name, "%s", de->d_name);
+        it.bytes = static_cast<long long>(st.st_size);
+        it.age_sec = now_sec > static_cast<int64_t>(st.st_mtime) ? now_sec - static_cast<int64_t>(st.st_mtime) : 0;
+        it.fresh = it.age_sec <= 86400;
+        char first[256]{};
+        bool read_first = false;
+        if (trading_data::catalog_has_ext(de->d_name, ".csv")) {
+            std::FILE* f = std::fopen(path, "r");
+            if (f) {
+                if (std::fgets(first, sizeof first, f)) read_first = true;
+                if (st.st_size <= 8ll * 1024 * 1024) {
+                    long long lines = 0;
+                    char buf[512];
+                    while (std::fgets(buf, sizeof buf, f)) ++lines;
+                    it.rows = lines;
+                }
+                std::fclose(f);
+            }
+        } else if (trading_data::catalog_has_ext(de->d_name, ".parquet")) {
+            pitlane::ParquetMeta pm{};
+            char err[96]{};
+            if (pitlane::parquet_read_quote_meta(path, pm, err, sizeof err) ||
+                pitlane::parquet_read_event_meta(path, pm, err, sizeof err)) {
+                it.rows = static_cast<long long>(pm.rows);
+            }
+        }
+        trading_data::catalog_classify(de->d_name, read_first ? first : "", it.kind,
+                                       static_cast<int>(sizeof it.kind), it.columns,
+                                       static_cast<int>(sizeof it.columns), it.schema_ok);
+        ++count;
+    }
+    ::closedir(dp);
+    for (int i = 1; i < count; ++i) {
+        const Item key = items[i];
+        int j = i - 1;
+        while (j >= 0 && std::strcmp(items[j].name, key.name) > 0) {
+            items[j + 1] = items[j];
+            --j;
+        }
+        items[j + 1] = key;
+    }
+    std::printf("path\tkind\tbytes\tage_sec\tfresh\trows\tschema_ok\tcolumns\n");
+    for (int i = 0; i < count; ++i) {
+        const Item& it = items[i];
+        std::printf("%s/%s\t%s\t%lld\t%lld\t%d\t%lld\t%d\t%s\n", dir, it.name, it.kind, it.bytes, it.age_sec,
+                    it.fresh ? 1 : 0, it.rows, it.schema_ok ? 1 : 0, it.columns);
+    }
     return 0;
 }
 

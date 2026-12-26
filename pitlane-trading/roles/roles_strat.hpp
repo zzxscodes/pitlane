@@ -57,7 +57,7 @@ inline int run_strat_role(const pitlane::Account& acct, const pitlane::StratCfg&
     std::snprintf(study_path, sizeof study_path, "%s/research.conf", acct.work_dir.c_str());
     pitlane::StudyCfg study{};
     const bool have_study = pitlane::study_conf_load(study_path, study);
-    if (have_study && study.kind >= 1 && study.kind <= 8) {
+    if (have_study && ((study.kind >= 1 && study.kind <= 8) || (study.kind >= 10 && study.kind <= 13))) {
         kind = study.kind;
         if (study.window > 0) window = study.window;
         if (study.sign == 1 || study.sign == -1) sign = study.sign;

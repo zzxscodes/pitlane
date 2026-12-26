@@ -152,6 +152,14 @@ def main():
               "name,qty,cash_sub,premium_ppm,discount_ppm,purchase_sub,redemption_sub,px,delivered,cross_market\n"
               "1,1000,1,10000,10000,0,0,105000,800,0\n"
               "2,200,2,0,0,400000,380000,200000,0,0\n")
+        # Long deterministic quote tape for research grid and portfolio backtest.
+        tape_lines = ["# pitlane tape v2 exch_us,name,bid_px,ask_px,last_px,bid_qty,ask_qty,last_qty,phase"]
+        import math
+        for i in range(180):
+            mid = 1000000 + i * 300 + int(1500 * math.sin(i / 5.0))
+            t = 1767578400000000 + i * 1000000
+            tape_lines.append("%d,1,%d,%d,%d,10,20,5,0" % (t, mid - 10, mid + 10, mid))
+        write(os.path.join(tmp, "run", "data", "research_tape.csv"), "\n".join(tape_lines) + "\n")
         shutil.copyfile(os.path.join(src, "run", "following.conf"),
                         os.path.join(tmp, "run", "following.conf"))
         write(os.path.join(tmp, "run", "back.csv"),
@@ -316,6 +324,114 @@ def main():
             if path and os.path.exists(path):
                 with open(path) as f:
                     check(len(f.readlines()) == 3, "following export rows")
+
+            # Data catalog: classification, schema check, freshness and row count.
+            st, j = cl.req("GET", "/api/data/catalog?dir=run/data&max_age_sec=86400")
+            check(st == 200 and j.get("code") == 0 and j.get("dir") == "run/data", "catalog status: %s" % j)
+            cat = {x.get("path"): x for x in j.get("items", [])}
+            qrow = cat.get("run/data/quotes.csv", {})
+            trow = cat.get("run/data/research_tape.csv", {})
+            check(qrow.get("kind") == "csv" and qrow.get("schema_ok") == 1 and qrow.get("rows") == 5,
+                  "catalog quote entry: %s" % qrow)
+            check(trow.get("kind") == "tape-csv" and trow.get("schema_ok") == 1 and trow.get("rows") == 180,
+                  "catalog tape entry: %s" % trow)
+            check(isinstance(qrow.get("fresh"), int) and "age_sec" in qrow,
+                  "catalog freshness fields")
+
+            # Factor metadata covers the 12 supported factor kinds.
+            st, j = cl.req("GET", "/api/research/factors")
+            kinds_meta = {x.get("kind"): x for x in j.get("items", [])}
+            check(st == 200 and j.get("code") == 0 and int(j.get("count", 0)) >= 12,
+                  "factor metadata: %s" % j)
+            check(all(k in kinds_meta for k in (1, 2, 8, 10, 11, 12, 13)),
+                  "factor metadata kinds: %s" % sorted(kinds_meta))
+            check(all(bool(x.get("name")) and int(x.get("min_window", 0)) >= 1 for x in j.get("items", [])),
+                  "factor metadata shape")
+
+            # Research grid with the new factor kinds and job history.
+            st, j = cl.req("POST", "/api/research",
+                           {"tape": "run/data/research_tape.csv", "name": 1})
+            check(st == 202 and j.get("code") == 0 and int(j.get("param_hash", 0)) != 0,
+                  "research queued: %s %s" % (st, j))
+            res = {}
+            for _ in range(200):
+                st, res = cl.req("GET", "/api/research")
+                if res.get("state") in ("done", "failed"):
+                    break
+                time.sleep(0.05)
+            check(res.get("state") == "done" and int(res.get("rows_n", 0)) > 0,
+                  "research done: %s" % res)
+            check(int(res.get("param_hash", 0)) != 0 and isinstance(res.get("rows"), list),
+                  "research hash and rows")
+            best = res.get("best", {})
+            check(int(best.get("n", 0)) > 0 and int(best.get("kind", 0)) in
+                  (1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13), "research best combo: %s" % best)
+
+            # Invalid factor kind 9 (pair strategy code) is rejected.
+            st, j = cl.req("POST", "/api/backtest",
+                           {"tape": "run/data/research_tape.csv", "kind": 9, "window": 8,
+                            "cash": 100000000})
+            check(st == 400 and j.get("code") == 1, "backtest rejects pair kind: %s %s" % (st, j))
+
+            # Realizable portfolio backtest: TWAP, staggered buckets, threshold,
+            # cost filters and the expanded report.
+            st, j = cl.req("POST", "/api/backtest",
+                           {"tape": "run/data/research_tape.csv", "mode": 2, "name": 1, "kind": 2,
+                            "window": 8, "sign": 1, "threshold_ppm": 10, "qty": 1, "fee_ppm": 5,
+                            "cash": 100000000, "exec_mode": 2, "exec_bars": 3, "rebalance_bars": 5,
+                            "buckets": 5, "rebalance_threshold_ppm": 100, "max_spread_ppm": 1000000,
+                            "min_top_qty": 1, "slippage_ppm": 10, "allow_short": 1, "skip_locked": 0})
+            check(st == 202 and j.get("code") == 0 and int(j.get("param_hash", 0)) != 0,
+                  "portfolio queued: %s %s" % (st, j))
+            bt = {}
+            for _ in range(200):
+                st, bt = cl.req("GET", "/api/backtest")
+                if bt.get("state") in ("done", "failed"):
+                    break
+                time.sleep(0.05)
+            check(bt.get("state") == "done" and bt.get("mode") == 2, "portfolio done: %s" % bt)
+            check(bt.get("buckets") == 5 and bt.get("exec_mode") == 2 and bt.get("exec_bars") == 3,
+                  "portfolio params echoed: %s" % {k: bt.get(k) for k in ("buckets", "exec_mode", "exec_bars")})
+            check(int(bt.get("rebalances", 0)) > 0 and int(bt.get("trades", 0)) > 0,
+                  "portfolio traded: rebalances=%s trades=%s" % (bt.get("rebalances"), bt.get("trades")))
+            check(len(bt.get("curve", [])) > 0 and ("excess_ppm" in bt) and ("info_ratio_milli" in bt),
+                  "portfolio report fields")
+            check(isinstance(bt.get("years", []), list) and len(bt.get("years", [])) >= 1,
+                  "portfolio yearly report: %s" % bt.get("years"))
+            check(isinstance(bt.get("months", []), list) and len(bt.get("months", [])) >= 1,
+                  "portfolio monthly report: %s" % bt.get("months"))
+            check(isinstance(bt.get("dd", []), list), "portfolio drawdown report")
+
+            # Invalid portfolio bucket count is rejected.
+            st, j = cl.req("POST", "/api/backtest",
+                           {"tape": "run/data/research_tape.csv", "mode": 2, "kind": 2,
+                            "window": 8, "cash": 100000000, "buckets": 11})
+            check(st == 400 and j.get("code") == 1, "portfolio rejects buckets > 10: %s %s" % (st, j))
+
+            # Job history holds the completed research and backtest runs.
+            st, j = cl.req("GET", "/api/jobs/history")
+            hist = j.get("items", [])
+            check(st == 200 and j.get("code") == 0 and len(hist) >= 2, "job history: %s" % j)
+            check(any(h.get("kind") == 1 and h.get("state") == "done" for h in hist),
+                  "history research entry: %s" % hist)
+            check(any(h.get("kind") == 4 and h.get("state") == "done" and h.get("buckets") == 5 for h in hist),
+                  "history portfolio entry: %s" % hist)
+            check(all(int(h.get("param_hash", 0)) != 0 for h in hist if h.get("state") == "done"),
+                  "history param hashes")
+
+            # New UI markup and JS hooks are present.
+            st, rj = cl.req("GET", "/assets/legacy.html")
+            lhtml = rj.get("raw", "") if isinstance(rj, dict) else ""
+            check(st == 200 and 'value="2" data-t="btModePortfolio"' in lhtml
+                  and 'id="bt_exec_mode"' in lhtml and 'id="bt_dd_rows"' in lhtml
+                  and 'id="dq_cat_rows"' in lhtml and 'id="bt_hist"' in lhtml,
+                  "console portfolio/catalog markup")
+            check('value="13"' in lhtml and 'data-t="kindFlowPressure"' in lhtml, "console new factors markup")
+            st, rj = cl.req("GET", "/assets/js/main.js")
+            mjs2 = rj.get("raw", "") if isinstance(rj, dict) else ""
+            check(st == 200 and "function dqCatalog" in mjs2 and "function loadJobHistory" in mjs2
+                  and "btModePortfolio" in mjs2 and "kindFlowPressure" in mjs2,
+                  "console new feature code")
 
             # Operator attention: one ranked list shared by every console layout.
             st, j = cl.req("GET", "/api/ops/attention")

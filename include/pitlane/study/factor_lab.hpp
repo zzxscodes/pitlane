@@ -39,7 +39,7 @@ struct LabPick {
 
 class FactorLab {
 public:
-    static constexpr int kMaxRows = 96;
+    static constexpr int kMaxRows = 160;
     static constexpr int kSegments = 8;
     static constexpr int kPickCap = 8192;
 
@@ -47,11 +47,11 @@ public:
     int sweep(const Quote* tape, int n, int stride, int t_begin, int t_end, LabRow* out, int cap) noexcept {
         if (!tape || !out || n < 2 || cap <= 0) return 0;
         if (cap > kMaxRows) cap = kMaxRows;
-        static const uint8_t kKinds[6] = {2, 4, 5, 6, 7, 8};
+        static const uint8_t kKinds[10] = {2, 4, 5, 6, 7, 8, 10, 11, 12, 13};
         static const uint16_t kWindows[5] = {4, 8, 16, 32, 64};
         static const int kHorizons[3] = {1, 4, 16};
         int nr = 0;
-        for (int ki = 0; ki < 6 && nr < cap; ++ki) {
+        for (int ki = 0; ki < 10 && nr < cap; ++ki) {
             for (int wi = 0; wi < 5 && nr < cap; ++wi) {
                 for (int hi = 0; hi < 3 && nr < cap; ++hi) {
                     LabRow row{};
@@ -158,7 +158,7 @@ public:
         out.row = row;
         if (!tape || n < 2 || stride < 1) return false;
         if (t_end < 0 || t_end > n) t_end = n;
-        if (row.kind < 1 || row.kind > 8 || row.window < 1 || row.window > 256) return false;
+        if (!((row.kind >= 1 && row.kind <= 8) || (row.kind >= 10 && row.kind <= 13)) || row.window < 1 || row.window > 256) return false;
 
         FactorEngine<1, 256> eng;
         FactorSpec spec{};

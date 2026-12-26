@@ -9,6 +9,7 @@
 #include "pitlane/order/oms.hpp"
 #include "pitlane/order/rms.hpp"
 #include "pitlane/study/factor.hpp"
+#include "study/backtest_report.hpp"
 
 #include <algorithm>
 #include <cstdint>
@@ -782,15 +783,100 @@ void factor_ref(int kind, int window, int64_t scale, const std::vector<int64_t>&
             ready = true;
             return;
         }
+        case 10: {
+            if (w < 3) return;
+            int64_t cov = 0, var = 0, prev = 0;
+            for (int k = 0; k + 1 < w; ++k) {
+                const int64_t a = px[count - 1 - k], b = px[count - 2 - k];
+                if (b <= 0) continue;
+                const int64_t r = ref_floor_div((a - b) * scale, b);
+                var += ref_floor_div(r * r, scale);
+                if (k > 0) cov += ref_floor_div(r * prev, scale);
+                prev = r;
+            }
+            int64_t v = var > 0 ? ref_floor_div(cov * scale, var) : 0;
+            if (v > scale) v = scale;
+            else if (v < -scale) v = -scale;
+            value = v;
+            stamp = ts[count - 1];
+            ready = true;
+            return;
+        }
+        case 11: {
+            if (w < 2) return;
+            int64_t hi = px[count - 1], lo = hi;
+            for (int k = 1; k < w; ++k) {
+                const int64_t x = px[count - 1 - k];
+                if (x > hi) hi = x;
+                if (x < lo) lo = x;
+            }
+            const int64_t range = hi - lo;
+            if (range <= 0) value = 0;
+            else {
+                const int64_t p0 = px[count - 1];
+                int64_t v = ref_floor_div((2 * p0 - hi - lo) * scale, range);
+                if (v > scale) v = scale;
+                else if (v < -scale) v = -scale;
+                value = v;
+            }
+            stamp = ts[count - 1];
+            ready = true;
+            return;
+        }
+        case 12: {
+            if (w < 2 || q.empty()) return;
+            int64_t abs_sum = 0;
+            for (int k = 0; k + 1 < w; ++k) {
+                const int64_t a = px[count - 1 - k], b = px[count - 2 - k];
+                if (b <= 0) continue;
+                int64_t d = a - b;
+                if (d < 0) d = -d;
+                abs_sum += ref_floor_div(d * scale, b);
+            }
+            const int64_t avg_ret = abs_sum / (w - 1);
+            const int qw = w < static_cast<int>(q.size()) ? w : static_cast<int>(q.size());
+            int64_t depth_sum = 0;
+            for (int k = 0; k < qw; ++k) {
+                const TopSnap& s = q[q.size() - 1 - k];
+                depth_sum += s.bid_sz + s.ask_sz;
+            }
+            const int64_t depth = qw > 0 ? depth_sum / qw : 0;
+            value = ref_floor_div(avg_ret * scale, depth > 0 ? depth : 1);
+            stamp = ts[count - 1];
+            ready = true;
+            return;
+        }
+        case 13: {
+            const int qw = w < static_cast<int>(q.size()) ? w : static_cast<int>(q.size());
+            if (qw < 2) return;
+            int64_t sum = 0;
+            for (int k = 0; k + 1 < qw; ++k) {
+                const TopSnap& a = q[q.size() - 2 - k];
+                const TopSnap& b = q[q.size() - 1 - k];
+                int64_t e = 0;
+                if (b.bid_px > a.bid_px) e += b.bid_sz;
+                else if (b.bid_px < a.bid_px) e -= a.bid_sz;
+                else e += b.bid_sz - a.bid_sz;
+                if (b.ask_px < a.ask_px) e -= b.ask_sz;
+                else if (b.ask_px > a.ask_px) e += a.ask_sz;
+                else e -= b.ask_sz - a.ask_sz;
+                const int64_t denom = b.bid_sz + b.ask_sz;
+                sum += ref_floor_div(e * scale, denom > 0 ? denom : 1);
+            }
+            value = sum / (qw - 1);
+            stamp = qts.back();
+            ready = true;
+            return;
+        }
         default: return;
     }
 }
 
 void check_factor_model() {
     using namespace pitlane;
-    FactorEngine<8, 16> eng;
-    const uint8_t kinds[] = {1, 2, 3, 4, 5, 6, 7, 8};
-    for (int i = 0; i < 8; ++i) {
+    FactorEngine<12, 16> eng;
+    const uint8_t kinds[] = {1, 2, 3, 4, 5, 6, 7, 8, 10, 11, 12, 13};
+    for (int i = 0; i < 12; ++i) {
         FactorSpec s{static_cast<uint32_t>(i), kinds[i], 4, 10000};
         expect(eng.add(s), "factor add");
     }
@@ -818,7 +904,7 @@ void check_factor_model() {
             qts.push_back(t);
             if (q.size() > 16) { q.erase(q.begin()); qts.erase(qts.begin()); }
         }
-        for (int slot = 0; slot < 8; ++slot) {
+        for (int slot = 0; slot < 12; ++slot) {
             FactorValue got{};
             const bool ok = eng.value(slot, got);
             bool ready = false;
@@ -841,7 +927,111 @@ void check_factor_model() {
         ++cases;
         if (g_fails > 5) break;
     }
-    std::printf("[formal] factor steps=%d kinds=8\n", cases);
+    std::printf("[formal] factor steps=%d kinds=12\n", cases);
+}
+
+// ---------------------------------------------------------------------------
+// 7. Backtest report: drawdown episodes, period returns and excess metrics
+//    against an independent brute-force model over random small curves.
+// ---------------------------------------------------------------------------
+void check_backtest_report_model() {
+    using namespace trading_study;
+    uint64_t seed = 0x51f15e5eed01ull;
+    int cases = 0;
+    for (int iter = 0; iter < 800; ++iter) {
+        const int n = 2 + static_cast<int>(xorshift(seed) % 23);
+        int64_t ts[32]{};
+        int64_t eq[32]{};
+        int64_t bench[32]{};
+        const int64_t day = 86400000000ll;
+        ts[0] = 1577836800ll * 1000000ll;  // 2020-01-01
+        const int64_t start = 1000000;
+        eq[0] = start;
+        bench[0] = start;
+        for (int i = 1; i < n; ++i) {
+            const int64_t days = 1 + static_cast<int64_t>(xorshift(seed) % 35);
+            ts[i] = ts[i - 1] + days * day;
+            const int64_t deq = static_cast<int64_t>(xorshift(seed) % 200001) - 100000;
+            const int64_t db = static_cast<int64_t>(xorshift(seed) % 160001) - 80000;
+            int64_t e = eq[i - 1] + deq;
+            if (e < 100000) e = 100000;
+            eq[i] = e;
+            int64_t b = bench[i - 1] + db;
+            if (b < 100000) b = 100000;
+            bench[i] = b;
+        }
+        BacktestReport rpt{};
+        expect(summarize(ts, eq, bench, n, start, rpt), "report summarize");
+        expect(rpt.final_equity == eq[n - 1], "report final equity");
+        const int64_t total = static_cast<int64_t>((static_cast<__int128>(eq[n - 1] - start) * 1000000) / start);
+        const int64_t bret = static_cast<int64_t>((static_cast<__int128>(bench[n - 1] - start) * 1000000) / start);
+        expect(rpt.total_return_ppm == total, "report total return");
+        expect(rpt.benchmark_return_ppm == bret, "report benchmark return");
+        expect(rpt.excess_ppm == total - bret, "report excess");
+
+        int64_t max_dd = 0;
+        for (int i = 0; i < n; ++i) {
+            for (int j = i + 1; j < n; ++j) {
+                if (eq[i] <= eq[j]) continue;
+                const int64_t d = static_cast<int64_t>(
+                    (static_cast<__int128>(eq[i] - eq[j]) * 1000000) / eq[i]);
+                if (d > max_dd) max_dd = d;
+            }
+        }
+        if (max_dd > 0) {
+            expect(rpt.dd_n > 0, "report drawdown present");
+            expect(rpt.dd[0].depth_ppm == max_dd, "report top drawdown matches brute force");
+        } else {
+            expect(rpt.dd_n == 0, "report no drawdown on monotone curve");
+        }
+        expect(rpt.dd_n <= 8, "report drawdown cap");
+        for (int i = 0; i < rpt.dd_n; ++i) {
+            const DrawdownRow& d = rpt.dd[i];
+            expect(d.depth_ppm > 0, "drawdown positive depth");
+            expect(d.peak_idx < d.trough_idx && d.trough_idx < n, "drawdown index order");
+            if (i > 0) expect(rpt.dd[i - 1].depth_ppm >= d.depth_ppm, "drawdown sorted");
+            const int64_t want = report_ret_ppm(eq[d.peak_idx], eq[d.trough_idx]);
+            expect((-want) == d.depth_ppm, "drawdown depth matches curve");
+            if (d.recover_idx >= 0) {
+                expect(d.recover_idx > d.trough_idx && d.recover_idx < n, "drawdown recovery order");
+                expect(eq[d.recover_idx] >= eq[d.peak_idx], "drawdown recovery level");
+                expect(d.recovery_bars == d.recover_idx - d.trough_idx, "drawdown recovery bars");
+                expect(d.length_bars == d.recover_idx - d.peak_idx, "drawdown length bars");
+            } else {
+                expect(d.recovery_bars == -1, "unrecovered drawdown marker");
+                expect(d.length_bars == n - 1 - d.peak_idx, "unrecovered drawdown length");
+            }
+            expect(d.to_trough_bars == d.trough_idx - d.peak_idx, "drawdown to trough bars");
+        }
+        // Monthly returns compound into the matching yearly row within a small
+        // rounding tolerance of integer truncation.
+        expect(rpt.month_n >= 1 && rpt.month_n <= 96, "month rows present");
+        expect(rpt.year_n >= 1 && rpt.year_n <= rpt.month_n, "year rows present");
+        for (int i = 0; i < rpt.month_n; ++i) {
+            if (i == 0) continue;
+            const PeriodRow& a = rpt.months[i - 1];
+            const PeriodRow& b = rpt.months[i];
+            expect(a.year < b.year || (a.year == b.year && a.month < b.month), "month rows ordered");
+        }
+        for (int y = 0; y < rpt.year_n; ++y) {
+            int64_t acc = 0;
+            int months = 0;
+            for (int m = 0; m < rpt.month_n; ++m) {
+                if (rpt.months[m].year != rpt.years[y].year) continue;
+                if (months == 0) acc = rpt.months[m].return_ppm;
+                else {
+                    acc = acc + rpt.months[m].return_ppm +
+                          static_cast<int64_t>((static_cast<__int128>(acc) * rpt.months[m].return_ppm) / 1000000);
+                }
+                ++months;
+            }
+            expect(months > 0, "year has months");
+            const int64_t diff = acc - rpt.years[y].return_ppm;
+            expect(diff >= -4 && diff <= 4, "year compounds monthly returns");
+        }
+        ++cases;
+    }
+    std::printf("[formal] backtest report cases=%d\n", cases);
 }
 
 }  // namespace
@@ -854,6 +1044,7 @@ int main() {
     check_life_exhaustive();
     check_oms_model();
     check_factor_model();
+    check_backtest_report_model();
     if (g_fails != 0) {
         std::fprintf(stderr, "formal verification checks failed: %d\n", g_fails);
         return 1;

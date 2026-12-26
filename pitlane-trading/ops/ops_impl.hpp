@@ -64,6 +64,7 @@
 #include "pitlane/ops/session_board.hpp"
 #include "pitlane/ops/session_gate.hpp"
 #include "pitlane/book/session_profiles.hpp"
+#include "ops/data_catalog.hpp"
 #include "ops/federation.hpp"
 #include "ops/ops_attention.hpp"
 #include "pitlane/ops/seats.hpp"
@@ -91,6 +92,9 @@
 #include <cstdlib>
 #include <cstring>
 #include <ctime>
+#include <dirent.h>
+#include <sys/stat.h>
+#include <unistd.h>
 
 #include <atomic>
 #include <chrono>
@@ -7366,6 +7370,18 @@ private:
             if (!allow(sess, pitlane::kPermMarket, resp)) return true;
             return tape_describe(req, resp);
         }
+        if (std::strcmp(req.path, "/api/research/factors") == 0) {
+            if (!allow(sess, pitlane::kPermMarket, resp)) return true;
+            render_research_factors();
+            resp.json(200, json_, static_cast<uint32_t>(json_len_));
+            return true;
+        }
+        if (std::strcmp(req.path, "/api/jobs/history") == 0) {
+            if (!allow(sess, pitlane::kPermMarket, resp)) return true;
+            render_jobs_history();
+            resp.json(200, json_, static_cast<uint32_t>(json_len_));
+            return true;
+        }
         if (std::strcmp(req.path, "/api/research") == 0) {
             if (std::strcmp(req.method, "POST") == 0) {
                 if (!allow(sess, pitlane::kPermOpsView, resp)) return true;
@@ -7992,6 +8008,10 @@ private:
         }
         if (std::strncmp(req.path, "/api/data/", 10) == 0 && std::strcmp(req.method, "GET") == 0) {
             if (!allow(sess, pitlane::kPermMarket, resp)) return true;
+            if (std::strcmp(req.path, "/api/data/catalog") == 0) {
+                data_catalog_get(req, resp);
+                return true;
+            }
             if (std::strcmp(req.path, "/api/data/quality") == 0) {
                 data_quality_get(req, resp);
                 return true;
@@ -8193,6 +8213,115 @@ private:
             return n;
         }
         return pitlane::dq_load_ticks_csv(path, dq_rows_, 4096);
+    }
+
+    void data_catalog_get(const pitlane::HttpReq& req, pitlane::HttpResp& resp) noexcept {
+        char raw[512]{};
+        if (!trading_ops::query_str(req.query, "dir", raw, sizeof raw) || !raw[0])
+            std::snprintf(raw, sizeof raw, "run/data");
+        char dir[512]{};
+        if (!resolve_input_path(raw, dir, sizeof dir)) {
+            bad(resp, "dir");
+            return;
+        }
+        int64_t max_age_sec = 86400;
+        int64_t v = 0;
+        if (trading_ops::query_i64(req.query, "max_age_sec", v) && v >= 0) max_age_sec = v;
+        struct Item {
+            char path[512]{};
+            char kind[16]{};
+            char columns[256]{};
+            char note[64]{};
+            long long bytes{0};
+            long long mtime_us{0};
+            long long age_sec{0};
+            long long rows{-1};
+            bool fresh{false};
+            bool schema_ok{false};
+        };
+        Item items[64]{};
+        int count = 0;
+        DIR* dp = ::opendir(dir);
+        if (!dp) {
+            fail(resp, "dir not found");
+            return;
+        }
+        timespec now_ts{};
+        clock_gettime(CLOCK_REALTIME, &now_ts);
+        const int64_t now_wall_us = static_cast<int64_t>(now_ts.tv_sec) * 1000000ll + now_ts.tv_nsec / 1000;
+        while (count < 64) {
+            struct dirent* de = ::readdir(dp);
+            if (!de) break;
+            if (de->d_name[0] == '.') continue;
+            char path[700]{};
+            std::snprintf(path, sizeof path, "%s/%s", dir, de->d_name);
+            struct stat st{};
+            if (::stat(path, &st) != 0 || !S_ISREG(st.st_mode)) continue;
+            Item& it = items[count];
+            std::snprintf(it.path, sizeof it.path, "%s/%s", raw, de->d_name);
+            it.bytes = static_cast<long long>(st.st_size);
+            it.mtime_us = static_cast<long long>(st.st_mtime) * 1000000ll;
+            const int64_t age_us = now_wall_us > it.mtime_us ? now_wall_us - it.mtime_us : 0;
+            it.age_sec = age_us / 1000000ll;
+            it.fresh = it.age_sec <= max_age_sec;
+            char first[256]{};
+            bool read_first = false;
+            if (trading_data::catalog_has_ext(de->d_name, ".csv")) {
+                std::FILE* f = std::fopen(path, "r");
+                if (f) {
+                    if (std::fgets(first, sizeof first, f)) read_first = true;
+                    if (st.st_size <= 8ll * 1024 * 1024) {
+                        long long lines = 0;
+                        char buf[512];
+                        while (std::fgets(buf, sizeof buf, f)) ++lines;
+                        it.rows = lines;
+                    }
+                    std::fclose(f);
+                }
+            } else if (trading_data::catalog_has_ext(de->d_name, ".parquet")) {
+                pitlane::ParquetMeta pm{};
+                char err[96]{};
+                if (pitlane::parquet_read_quote_meta(path, pm, err, sizeof err) ||
+                    pitlane::parquet_read_event_meta(path, pm, err, sizeof err)) {
+                    it.rows = static_cast<long long>(pm.rows);
+                    std::snprintf(it.note, sizeof it.note, "%s schema=%u", pm.kind, pm.schema_version);
+                }
+            }
+            trading_data::catalog_classify(de->d_name, read_first ? first : "", it.kind,
+                                           static_cast<int>(sizeof it.kind), it.columns,
+                                           static_cast<int>(sizeof it.columns), it.schema_ok);
+            ++count;
+        }
+        ::closedir(dp);
+        for (int i = 1; i < count; ++i) {
+            const Item key = items[i];
+            int j = i - 1;
+            while (j >= 0 && std::strcmp(items[j].path, key.path) > 0) {
+                items[j + 1] = items[j];
+                --j;
+            }
+            items[j + 1] = key;
+        }
+        Out o{json_, kJsonCap, 0};
+        o.add("{\"code\":0,\"dir\":");
+        json_str(o, raw);
+        o.add(",\"max_age_sec\":%lld,\"count\":%d,\"items\":[", static_cast<long long>(max_age_sec), count);
+        for (int i = 0; i < count; ++i) {
+            const Item& it = items[i];
+            if (i) o.add(",");
+            o.add("{\"path\":");
+            json_str(o, it.path);
+            o.add(",\"kind\":\"%s\",\"bytes\":%lld,\"mtime_us\":%lld,\"age_sec\":%lld,\"fresh\":%d,"
+                  "\"rows\":%lld,\"schema_ok\":%d,\"columns\":",
+                  it.kind, it.bytes, it.mtime_us, it.age_sec, it.fresh ? 1 : 0, it.rows, it.schema_ok ? 1 : 0);
+            json_str(o, it.columns);
+            o.add(",\"note\":");
+            json_str(o, it.note);
+            o.add("}");
+        }
+        o.add("]}");
+        json_len_ = o.n;
+        resp.json(200, json_, static_cast<uint32_t>(json_len_));
     }
 
     void data_quality_get(const pitlane::HttpReq& req, pitlane::HttpResp& resp) noexcept {
@@ -10900,7 +11029,7 @@ private:
         const uint64_t req = jobs_.research_req_id();
         if (req != 0 && (!have || r.id != req)) {
             std::snprintf(json_, kJsonCap,
-                          "{\"code\":0,\"id\":%llu,\"state\":\"queued\",\"started_us\":0,\"done_us\":0,"
+                          "{\"code\":0,\"id\":%llu,\"param_hash\":0,\"state\":\"queued\",\"started_us\":0,\"done_us\":0,"
                           "\"rows_n\":0,\"note\":\"\",\"same_fills\":-1,\"best\":{\"kind\":0,\"window\":0,\"horizon\":0,"
                           "\"sign\":1,\"threshold_ppm\":0,\"n\":0,\"ic\":0,\"rank_ic\":0,\"hit\":0,"
                           "\"turnover\":0,\"score\":0,\"oos_n\":0,\"oos_rank_ic\":0,\"oos_turnover\":0,"
@@ -10911,18 +11040,18 @@ private:
         }
         if (!have) {
             static const char kIdle[] =
-                "{\"code\":0,\"state\":\"idle\",\"id\":0,\"rows_n\":0,\"same_fills\":-1,\"rows\":[]}";
+                "{\"code\":0,\"state\":\"idle\",\"id\":0,\"param_hash\":0,\"rows_n\":0,\"same_fills\":-1,\"rows\":[]}";
             std::snprintf(json_, kJsonCap, "%s", kIdle);
             json_len_ = static_cast<int>(std::strlen(json_));
             return;
         }
         Out o{json_, kJsonCap, 0};
-        o.add("{\"code\":0,\"id\":%llu,\"state\":\"%s\",\"started_us\":%lld,\"done_us\":%lld,"
+        o.add("{\"code\":0,\"id\":%llu,\"param_hash\":%u,\"state\":\"%s\",\"started_us\":%lld,\"done_us\":%lld,"
               "\"rows_n\":%d,\"note\":\"%s\",\"same_fills\":%lld,\"best\":{\"kind\":%u,\"window\":%u,\"horizon\":%d,"
               "\"sign\":%d,\"threshold_ppm\":%lld,\"n\":%lld,\"ic\":%lld,\"rank_ic\":%lld,\"hit\":%lld,"
               "\"turnover\":%lld,\"score\":%lld,\"oos_n\":%lld,\"oos_rank_ic\":%lld,"
               "\"oos_turnover\":%lld,\"oos_score\":%lld},\"rows\":[",
-              static_cast<unsigned long long>(r.id), trading_jobs::job_state_name(r.state),
+              static_cast<unsigned long long>(r.id), r.param_hash, trading_jobs::job_state_name(r.state),
               static_cast<long long>(r.started_us), static_cast<long long>(r.done_us), r.rows_n, r.note,
               static_cast<long long>(r.same_fills),
               static_cast<unsigned>(r.best_kind), static_cast<unsigned>(r.best_window), r.best_horizon,
@@ -10952,54 +11081,162 @@ private:
         const uint64_t req = jobs_.backtest_req_id();
         if (req != 0 && (!have || r.id != req)) {
             std::snprintf(json_, kJsonCap,
-                          "{\"code\":0,\"id\":%llu,\"state\":\"queued\",\"started_us\":0,\"done_us\":0,"
-                          "\"note\":\"\",\"kind\":0,\"window\":0,\"sign\":1,\"threshold_ppm\":0,\"qty\":0,"
-                          "\"fee_ppm\":0,\"cash\":0,\"points\":0,\"trades\":0,\"round_trips\":0,\"wins\":0,"
-                          "\"gross_pnl\":0,\"fees\":0,\"net_pnl\":0,\"turnover\":0,\"return_ppm\":0,"
-                          "\"annual_ppm\":0,\"sharpe_ppm\":0,\"max_dd_ppm\":0,\"sortino_ppm\":0,"
-                          "\"calmar_ppm\":0,\"benchmark_return_ppm\":0,\"win_ppm\":0,"
-                          "\"exposure_ppm\":0,\"final_equity\":0,\"span_us\":0,\"curve_n\":0,\"curve\":[]}",
+                          "{\"code\":0,\"id\":%llu,\"param_hash\":0,\"state\":\"queued\",\"started_us\":0,"
+                          "\"done_us\":0,\"note\":\"\",\"mode\":0,\"kind\":0,\"window\":0,\"sign\":1,"
+                          "\"threshold_ppm\":0,\"qty\":0,\"fee_ppm\":0,\"cash\":0,\"points\":0,\"trades\":0,"
+                          "\"round_trips\":0,\"wins\":0,\"gross_pnl\":0,\"fees\":0,\"net_pnl\":0,"
+                          "\"turnover\":0,\"return_ppm\":0,\"annual_ppm\":0,\"sharpe_ppm\":0,\"max_dd_ppm\":0,"
+                          "\"sortino_ppm\":0,\"calmar_ppm\":0,\"benchmark_return_ppm\":0,\"win_ppm\":0,"
+                          "\"exposure_ppm\":0,\"final_equity\":0,\"span_us\":0,\"exec_mode\":0,\"exec_bars\":1,"
+                          "\"rebalance_bars\":1,\"buckets\":1,\"rebalance_threshold_ppm\":0,"
+                          "\"max_spread_ppm\":0,\"min_top_qty\":1,\"slippage_ppm\":0,\"rebalances\":0,"
+                          "\"blocked\":0,\"threshold_skips\":0,\"cancels_bt\":0,\"excess_ppm\":0,"
+                          "\"info_ratio_milli\":0,\"curve_n\":0,\"dd\":[],\"years\":[],\"months\":[],\"curve\":[]}",
                           static_cast<unsigned long long>(req));
             json_len_ = static_cast<int>(std::strlen(json_));
             return;
         }
         if (!have) {
-            static const char kIdle[] = "{\"code\":0,\"state\":\"idle\",\"id\":0,\"curve_n\":0,\"curve\":[]}";
+            static const char kIdle[] =
+                "{\"code\":0,\"state\":\"idle\",\"id\":0,\"param_hash\":0,\"curve_n\":0,"
+                "\"dd\":[],\"years\":[],\"months\":[],\"curve\":[]}";
             std::snprintf(json_, kJsonCap, "%s", kIdle);
             json_len_ = static_cast<int>(std::strlen(json_));
             return;
         }
         Out o{json_, kJsonCap, 0};
-        o.add("{\"code\":0,\"id\":%llu,\"state\":\"%s\",\"started_us\":%lld,\"done_us\":%lld,"
-              "\"note\":\"%s\",\"kind\":%u,\"window\":%u,\"sign\":%d,\"threshold_ppm\":%lld,\"qty\":%lld,"
-              "\"fee_ppm\":%lld,\"cash\":%lld,\"points\":%lld,\"trades\":%lld,\"round_trips\":%lld,"
-              "\"wins\":%lld,\"gross_pnl\":%lld,\"fees\":%lld,\"net_pnl\":%lld,\"turnover\":%lld,"
-              "\"return_ppm\":%lld,\"annual_ppm\":%lld,\"sharpe_ppm\":%lld,\"max_dd_ppm\":%lld,"
-              "\"sortino_ppm\":%lld,\"calmar_ppm\":%lld,\"benchmark_return_ppm\":%lld,"
-              "\"win_ppm\":%lld,\"exposure_ppm\":%lld,\"final_equity\":%lld,\"span_us\":%lld,"
-              "\"reprices\":%lld,\"cancels\":%lld,\"max_ahead\":%lld,"
-              "\"curve_n\":%d,\"curve\":[",
-              static_cast<unsigned long long>(r.id), trading_jobs::job_state_name(r.state),
+        o.add("{\"code\":0,\"id\":%llu,\"param_hash\":%u,\"state\":\"%s\",\"started_us\":%lld,"
+              "\"done_us\":%lld,\"note\":\"%s\",\"mode\":%u,\"kind\":%u,\"window\":%u,\"sign\":%d,"
+              "\"threshold_ppm\":%lld,\"qty\":%lld,\"fee_ppm\":%lld,\"cash\":%lld,\"points\":%lld,"
+              "\"trades\":%lld,\"round_trips\":%lld,\"wins\":%lld,\"gross_pnl\":%lld,\"fees\":%lld,"
+              "\"net_pnl\":%lld,\"turnover\":%lld,\"return_ppm\":%lld,\"annual_ppm\":%lld,"
+              "\"sharpe_ppm\":%lld,\"max_dd_ppm\":%lld,\"sortino_ppm\":%lld,\"calmar_ppm\":%lld,"
+              "\"benchmark_return_ppm\":%lld,\"win_ppm\":%lld,\"exposure_ppm\":%lld,\"final_equity\":%lld,"
+              "\"span_us\":%lld,\"reprices\":%lld,\"cancels\":%lld,\"max_ahead\":%lld,"
+              "\"exec_mode\":%u,\"exec_bars\":%u,\"rebalance_bars\":%d,\"buckets\":%u,"
+              "\"rebalance_threshold_ppm\":%lld,\"max_spread_ppm\":%lld,\"min_top_qty\":%lld,"
+              "\"slippage_ppm\":%lld,\"rebalances\":%lld,\"blocked\":%lld,\"threshold_skips\":%lld,"
+              "\"cancels_bt\":%lld,\"excess_ppm\":%lld,\"info_ratio_milli\":%lld,\"curve_n\":%d,",
+              static_cast<unsigned long long>(r.id), r.param_hash, trading_jobs::job_state_name(r.state),
               static_cast<long long>(r.started_us), static_cast<long long>(r.done_us), r.note,
-              static_cast<unsigned>(r.kind), static_cast<unsigned>(r.window), static_cast<int>(r.sign),
-              static_cast<long long>(r.threshold_ppm), static_cast<long long>(r.qty),
-              static_cast<long long>(r.fee_ppm), static_cast<long long>(r.cash),
-              static_cast<long long>(r.points), static_cast<long long>(r.trades),
-              static_cast<long long>(r.round_trips), static_cast<long long>(r.wins),
-              static_cast<long long>(r.gross_pnl), static_cast<long long>(r.fees),
+              static_cast<unsigned>(r.mode), static_cast<unsigned>(r.kind), static_cast<unsigned>(r.window),
+              static_cast<int>(r.sign), static_cast<long long>(r.threshold_ppm), static_cast<long long>(r.qty),
+              static_cast<long long>(r.fee_ppm), static_cast<long long>(r.cash), static_cast<long long>(r.points),
+              static_cast<long long>(r.trades), static_cast<long long>(r.round_trips),
+              static_cast<long long>(r.wins), static_cast<long long>(r.gross_pnl), static_cast<long long>(r.fees),
               static_cast<long long>(r.net_pnl), static_cast<long long>(r.turnover),
               static_cast<long long>(r.return_ppm), static_cast<long long>(r.annual_ppm),
               static_cast<long long>(r.sharpe_ppm), static_cast<long long>(r.max_dd_ppm),
               static_cast<long long>(r.sortino_ppm), static_cast<long long>(r.calmar_ppm),
-              static_cast<long long>(r.benchmark_return_ppm),
-              static_cast<long long>(r.win_ppm), static_cast<long long>(r.exposure_ppm),
-              static_cast<long long>(r.final_equity), static_cast<long long>(r.span_us),
-              static_cast<long long>(r.reprices), static_cast<long long>(r.cancels),
-              static_cast<long long>(r.max_ahead), r.curve_n);
+              static_cast<long long>(r.benchmark_return_ppm), static_cast<long long>(r.win_ppm),
+              static_cast<long long>(r.exposure_ppm), static_cast<long long>(r.final_equity),
+              static_cast<long long>(r.span_us), static_cast<long long>(r.reprices),
+              static_cast<long long>(r.cancels), static_cast<long long>(r.max_ahead),
+              static_cast<unsigned>(r.exec_mode), static_cast<unsigned>(r.exec_bars), r.rebalance_bars,
+              static_cast<unsigned>(r.buckets), static_cast<long long>(r.rebalance_threshold_ppm),
+              static_cast<long long>(r.max_spread_ppm), static_cast<long long>(r.min_top_qty),
+              static_cast<long long>(r.slippage_ppm), static_cast<long long>(r.rebalances),
+              static_cast<long long>(r.blocked), static_cast<long long>(r.threshold_skips),
+              static_cast<long long>(r.cancels_bt), static_cast<long long>(r.excess_ppm),
+              static_cast<long long>(r.info_ratio_milli), r.curve_n);
+        o.add("\"dd\":[");
+        for (int i = 0; i < r.dd_n && i < 8; ++i) {
+            const trading_study::DrawdownRow& d = r.dd[i];
+            if (i) o.add(",");
+            o.add("{\"peak\":%d,\"trough\":%d,\"recover\":%d,\"depth\":%lld,\"length\":%d,"
+                  "\"to_trough\":%d,\"recovery\":%d,\"peak_us\":%lld,\"trough_us\":%lld,"
+                  "\"recover_us\":%lld}",
+                  d.peak_idx, d.trough_idx, d.recover_idx, static_cast<long long>(d.depth_ppm), d.length_bars,
+                  d.to_trough_bars, d.recovery_bars, static_cast<long long>(d.peak_us),
+                  static_cast<long long>(d.trough_us), static_cast<long long>(d.recover_us));
+        }
+        o.add("],\"years\":[");
+        for (int i = 0; i < r.year_n && i < 24; ++i) {
+            if (i) o.add(",");
+            o.add("{\"y\":%d,\"ret\":%lld}", static_cast<int>(r.years[i].year),
+                  static_cast<long long>(r.years[i].return_ppm));
+        }
+        o.add("],\"months\":[");
+        for (int i = 0; i < r.month_n && i < 96; ++i) {
+            if (i) o.add(",");
+            o.add("{\"y\":%d,\"m\":%d,\"ret\":%lld}", static_cast<int>(r.months[i].year),
+                  static_cast<int>(r.months[i].month), static_cast<long long>(r.months[i].return_ppm));
+        }
+        o.add("],\"curve\":[");
         for (int i = 0; i < r.curve_n; ++i) {
             if (i) o.add(",");
             o.add("{\"t\":%lld,\"eq\":%lld,\"dd\":%lld}", static_cast<long long>(r.curve[i].ts_us),
                   static_cast<long long>(r.curve[i].equity), static_cast<long long>(r.curve[i].dd_ppm));
+        }
+        o.add("]}");
+        json_len_ = o.n;
+    }
+
+    void render_research_factors() noexcept {
+        struct Row {
+            uint8_t kind;
+            const char* name;
+            uint16_t min_window;
+            const char* desc;
+        };
+        static const Row rows[] = {
+            {1, "return", 2, "last sample return"},
+            {2, "momentum", 2, "window price change"},
+            {3, "volatility", 3, "mean absolute sample return"},
+            {4, "zscore", 3, "distance from window mean in standard deviations"},
+            {5, "ema", 2, "exponential moving average level"},
+            {6, "rsi", 2, "gain share over window"},
+            {7, "ofi", 2, "top-of-book order-flow imbalance step"},
+            {8, "imbalance", 1, "top-of-book bid/ask queue imbalance"},
+            {10, "autocorr", 3, "lag-1 return autocorrelation"},
+            {11, "range_pos", 2, "position inside trailing high-low range"},
+            {12, "illiquidity", 2, "return per unit top-of-book depth"},
+            {13, "flow_pressure", 2, "cumulative normalized order-flow pressure"},
+        };
+        Out o{json_, kJsonCap, 0};
+        o.add("{\"code\":0,\"count\":%d,\"items\":[", static_cast<int>(sizeof rows / sizeof rows[0]));
+        for (std::size_t i = 0; i < sizeof rows / sizeof rows[0]; ++i) {
+            if (i) o.add(",");
+            o.add("{\"kind\":%u,\"name\":\"%s\",\"min_window\":%u,\"desc\":\"%s\"}",
+                  static_cast<unsigned>(rows[i].kind), rows[i].name, static_cast<unsigned>(rows[i].min_window),
+                  rows[i].desc);
+        }
+        o.add("]}");
+        json_len_ = o.n;
+    }
+
+    void render_jobs_history() noexcept {
+        trading_jobs::JobHistoryBoard hb{};
+        (void)jobs_.history(hb);
+        Out o{json_, kJsonCap, 0};
+        o.add("{\"code\":0,\"count\":%d,\"items\":[", hb.count);
+        for (int i = 0; i < hb.count; ++i) {
+            const trading_jobs::JobHistoryEntry& e = hb.row[i];
+            if (i) o.add(",");
+            o.add("{\"id\":%llu,\"param_hash\":%u,\"kind\":%u,\"state\":\"%s\",\"mode\":%u,"
+                  "\"factor_kind\":%u,\"window\":%u,\"sign\":%d,\"threshold_ppm\":%lld,\"fee_ppm\":%lld,"
+                  "\"cash\":%lld,\"exec_mode\":%u,\"exec_bars\":%u,\"rebalance_bars\":%d,\"buckets\":%u,"
+                  "\"rebalance_threshold_ppm\":%lld,\"max_spread_ppm\":%lld,\"min_top_qty\":%lld,"
+                  "\"slippage_ppm\":%lld,\"allow_short\":%u,\"skip_locked\":%u,\"started_us\":%lld,"
+                  "\"done_us\":%lld,\"return_ppm\":%lld,\"excess_ppm\":%lld,\"trades\":%lld,\"fees\":%lld,"
+                  "\"rows_n\":%lld,\"blocked\":%lld,\"tape\":",
+                  static_cast<unsigned long long>(e.id), e.param_hash, static_cast<unsigned>(e.kind),
+                  trading_jobs::job_state_name(e.state), static_cast<unsigned>(e.mode),
+                  static_cast<unsigned>(e.factor_kind), static_cast<unsigned>(e.window), static_cast<int>(e.sign),
+                  static_cast<long long>(e.threshold_ppm), static_cast<long long>(e.fee_ppm),
+                  static_cast<long long>(e.cash), static_cast<unsigned>(e.exec_mode),
+                  static_cast<unsigned>(e.exec_bars), e.rebalance_bars, static_cast<unsigned>(e.buckets),
+                  static_cast<long long>(e.rebalance_threshold_ppm), static_cast<long long>(e.max_spread_ppm),
+                  static_cast<long long>(e.min_top_qty), static_cast<long long>(e.slippage_ppm),
+                  static_cast<unsigned>(e.allow_short), static_cast<unsigned>(e.skip_locked),
+                  static_cast<long long>(e.started_us), static_cast<long long>(e.done_us),
+                  static_cast<long long>(e.return_ppm), static_cast<long long>(e.excess_ppm),
+                  static_cast<long long>(e.trades), static_cast<long long>(e.fees),
+                  static_cast<long long>(e.rows_n), static_cast<long long>(e.blocked));
+            json_str(o, e.tape);
+            o.add(",\"note\":");
+            json_str(o, e.note);
+            o.add("}");
         }
         o.add("]}");
         json_len_ = o.n;
@@ -13735,8 +13972,8 @@ private:
         }
         if (!jobs_.submit(jr)) return busy(resp);
         Out o{json_, kJsonCap, 0};
-        o.add("{\"code\":0,\"msg\":\"queued\",\"id\":%llu,\"state\":\"queued\"}",
-              static_cast<unsigned long long>(jr.id));
+        o.add("{\"code\":0,\"msg\":\"queued\",\"id\":%llu,\"param_hash\":%u,\"state\":\"queued\"}",
+              static_cast<unsigned long long>(jr.id), jr.param_hash);
         json_len_ = o.n;
         resp.json(202, json_, static_cast<uint32_t>(json_len_));
         return true;
@@ -13758,6 +13995,19 @@ private:
         int64_t mode = 0;
         if (trading_ops::key_i64(req.body, req.body_len, "mode", v)) mode = v;
         if (mode == 1) jr.kind = 3;
+        else if (mode == 2) jr.kind = 4;
+        if (trading_ops::key_i64(req.body, req.body_len, "exec_mode", v)) jr.exec_mode = static_cast<uint8_t>(v);
+        if (trading_ops::key_i64(req.body, req.body_len, "exec_bars", v)) jr.exec_bars = static_cast<uint8_t>(v);
+        if (trading_ops::key_i64(req.body, req.body_len, "rebalance_bars", v))
+            jr.rebalance_bars = static_cast<int32_t>(v);
+        if (trading_ops::key_i64(req.body, req.body_len, "buckets", v)) jr.buckets = static_cast<uint8_t>(v);
+        if (trading_ops::key_i64(req.body, req.body_len, "rebalance_threshold_ppm", v))
+            jr.rebalance_threshold_ppm = v;
+        if (trading_ops::key_i64(req.body, req.body_len, "max_spread_ppm", v)) jr.max_spread_ppm = v;
+        if (trading_ops::key_i64(req.body, req.body_len, "min_top_qty", v)) jr.min_top_qty = v;
+        if (trading_ops::key_i64(req.body, req.body_len, "slippage_ppm", v)) jr.slippage_ppm = v;
+        if (trading_ops::key_i64(req.body, req.body_len, "allow_short", v)) jr.allow_short = v != 0 ? 1 : 0;
+        if (trading_ops::key_i64(req.body, req.body_len, "skip_locked", v)) jr.skip_locked = v != 0 ? 1 : 0;
         if (trading_ops::key_i64(req.body, req.body_len, "maker_join", v)) jr.maker_join_ticks = v;
         if (trading_ops::key_i64(req.body, req.body_len, "maker_min_edge", v)) jr.maker_min_edge_ticks = v;
         if (trading_ops::key_i64(req.body, req.body_len, "maker_adverse", v)) jr.maker_adverse_ticks = v;
@@ -13776,14 +14026,25 @@ private:
                 jr.maker_cooldown_us < 0) {
                 return bad(resp, "maker params");
             }
-        } else if (jr.factor_kind < 1 || jr.factor_kind > 8 || jr.window < 2 || jr.window > 256 ||
-                   (jr.sign != 1 && jr.sign != -1) || jr.threshold_ppm <= 0 || jr.qty <= 0 || jr.cash <= 0) {
-            return bad(resp, "params");
+        } else {
+            if (!((jr.factor_kind >= 1 && jr.factor_kind <= 8) || (jr.factor_kind >= 10 && jr.factor_kind <= 13)) ||
+                jr.window < 2 || jr.window > 256 ||
+                (jr.sign != 1 && jr.sign != -1) || jr.threshold_ppm <= 0 || jr.qty <= 0 || jr.cash <= 0) {
+                return bad(resp, "params");
+            }
+            if (jr.kind == 4) {
+                if (jr.exec_mode > 3 || jr.exec_bars < 1 || jr.exec_bars > 32 || jr.rebalance_bars < 1 ||
+                    jr.rebalance_bars > 256 || jr.buckets < 1 || jr.buckets > 10 ||
+                    static_cast<int>(jr.buckets) > jr.rebalance_bars || jr.rebalance_threshold_ppm < 0 ||
+                    jr.max_spread_ppm < 0 || jr.min_top_qty < 0 || jr.slippage_ppm < 0 || jr.slippage_ppm > 100000) {
+                    return bad(resp, "portfolio params");
+                }
+            }
         }
         if (!jobs_.submit(jr)) return busy(resp);
         Out o{json_, kJsonCap, 0};
-        o.add("{\"code\":0,\"msg\":\"queued\",\"id\":%llu,\"state\":\"queued\"}",
-              static_cast<unsigned long long>(jr.id));
+        o.add("{\"code\":0,\"msg\":\"queued\",\"id\":%llu,\"param_hash\":%u,\"state\":\"queued\"}",
+              static_cast<unsigned long long>(jr.id), jr.param_hash);
         json_len_ = o.n;
         resp.json(202, json_, static_cast<uint32_t>(json_len_));
         return true;
@@ -13833,7 +14094,7 @@ private:
             if (acct == 0) return bad(resp, "acct");
             (void)trading_ops::key_i64(req.body, req.body_len, "instrument_b", instrument_b);
             (void)trading_ops::key_i64(req.body, req.body_len, "ratio_ppm", ratio_ppm);
-            if (instrument <= 0 || kind < 1 || kind > pitlane::kStratPairKind || window < 2 ||
+            if (instrument <= 0 || !((kind >= 1 && kind <= 8) || (kind >= 10 && kind <= 13) || kind == pitlane::kStratPairKind) || window < 2 ||
                 window > 256 || (sign != 1 && sign != -1) || thr <= 0 || qty <= 0 || cd_ms < 0) {
                 return bad(resp, "params");
             }

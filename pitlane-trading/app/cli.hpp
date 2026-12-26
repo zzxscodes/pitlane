@@ -58,6 +58,20 @@ struct Options {
     int64_t maker_max_net = 0;
     int64_t maker_cooldown_us = 0;
 
+    // Realizable portfolio backtest mode (--backtest --portfolio or --portfolio).
+    bool portfolio = false;
+    int64_t exec_mode = 0;
+    int64_t exec_bars = 1;
+    int64_t rebalance_bars = 1;
+    int64_t buckets = 1;
+    int64_t rebalance_threshold_ppm = 0;
+    int64_t max_spread_ppm = 0;
+    int64_t min_top_qty = 1;
+    int64_t slippage_ppm = 0;
+    int64_t allow_short = 1;
+    int64_t skip_locked = 0;
+    const char* data_catalog_dir = nullptr;
+
     // Role process selection.
     const char* role = nullptr;
     int role_seat = 0;                        // --role strat only

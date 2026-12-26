@@ -65,10 +65,27 @@ struct MakerOpts {
     int64_t cooldown_us{0};
 };
 
+struct PortfolioOpts {
+    bool on{false};
+    uint8_t exec_mode{0};
+    uint8_t exec_bars{1};
+    int32_t rebalance_bars{1};
+    uint8_t buckets{1};
+    int64_t rebalance_threshold_ppm{0};
+    int64_t max_spread_ppm{0};
+    int64_t min_top_qty{1};
+    int64_t slippage_ppm{0};
+    uint8_t allow_short{1};
+    uint8_t skip_locked{0};
+};
+
 int run_backtest(const pitlane::Account& acct, const pitlane::StratCfg& cfg, const pitlane::VenueCfg& vc,
                  const char* tape_path, const char* study_path, const char* record_path, uint32_t name_filter,
-                 const MakerOpts& maker, int64_t fee_ppm, bool web, uint16_t web_port, const char* web_root,
-                 const char* ops_conf,
-                 const char* web_bind, const pitlane::PitConf* desk_conf = nullptr, const char* sys_conf = nullptr);
+                 const MakerOpts& maker, const PortfolioOpts& portfolio, int64_t fee_ppm, bool web,
+                 uint16_t web_port, const char* web_root, const char* ops_conf, const char* web_bind,
+                 const pitlane::PitConf* desk_conf = nullptr, const char* sys_conf = nullptr);
+
+// Prints a static dataset catalog for a directory (CLI --data-catalog).
+int run_data_catalog(const char* dir);
 
 }  // namespace trading_app

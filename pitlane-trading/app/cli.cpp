@@ -26,6 +26,31 @@ void parse_args(int argc, char** argv, Options& out) noexcept {
             out.reset_desk = true;
         else if (std::strcmp(argv[i], "--maker") == 0)
             out.maker = true;
+        else if (std::strcmp(argv[i], "--portfolio") == 0) {
+            out.portfolio = true;
+            out.backtest = true;
+        } else if (std::strcmp(argv[i], "--exec-mode") == 0 && i + 1 < argc)
+            out.exec_mode = std::strtoll(argv[++i], nullptr, 10);
+        else if (std::strcmp(argv[i], "--exec-bars") == 0 && i + 1 < argc)
+            out.exec_bars = std::strtoll(argv[++i], nullptr, 10);
+        else if (std::strcmp(argv[i], "--rebalance-bars") == 0 && i + 1 < argc)
+            out.rebalance_bars = std::strtoll(argv[++i], nullptr, 10);
+        else if (std::strcmp(argv[i], "--buckets") == 0 && i + 1 < argc)
+            out.buckets = std::strtoll(argv[++i], nullptr, 10);
+        else if (std::strcmp(argv[i], "--rebalance-threshold-ppm") == 0 && i + 1 < argc)
+            out.rebalance_threshold_ppm = std::strtoll(argv[++i], nullptr, 10);
+        else if (std::strcmp(argv[i], "--max-spread-ppm") == 0 && i + 1 < argc)
+            out.max_spread_ppm = std::strtoll(argv[++i], nullptr, 10);
+        else if (std::strcmp(argv[i], "--min-top-qty") == 0 && i + 1 < argc)
+            out.min_top_qty = std::strtoll(argv[++i], nullptr, 10);
+        else if (std::strcmp(argv[i], "--slippage-ppm") == 0 && i + 1 < argc)
+            out.slippage_ppm = std::strtoll(argv[++i], nullptr, 10);
+        else if (std::strcmp(argv[i], "--allow-short") == 0 && i + 1 < argc)
+            out.allow_short = std::strtoll(argv[++i], nullptr, 10);
+        else if (std::strcmp(argv[i], "--skip-locked") == 0 && i + 1 < argc)
+            out.skip_locked = std::strtoll(argv[++i], nullptr, 10);
+        else if (std::strcmp(argv[i], "--data-catalog") == 0 && i + 1 < argc)
+            out.data_catalog_dir = argv[++i];
         else if (std::strcmp(argv[i], "--maker-qty") == 0 && i + 1 < argc)
             out.maker_qty = std::strtoll(argv[++i], nullptr, 10);
         else if (std::strcmp(argv[i], "--maker-join") == 0 && i + 1 < argc)
@@ -110,6 +135,10 @@ void print_usage() noexcept {
                  "[--fee-ppm N] [--maker] conf/paper.conf\n"
                  "  maker knobs: --maker-qty N --maker-join N --maker-min-edge N --maker-adverse N "
                  "--maker-max-ahead-ppm N --maker-max-net N --maker-cooldown-us N\n"
+                 "  portfolio backtest: --portfolio [--exec-mode 0..3] [--exec-bars N] [--rebalance-bars N] "
+                 "[--buckets N] [--rebalance-threshold-ppm N] [--max-spread-ppm N] [--min-top-qty N] "
+                 "[--slippage-ppm N] [--allow-short 0|1] [--skip-locked 0|1]\n"
+                 "  data catalog: --data-catalog DIR\n"
                  "  access layer: --mbo-feed TAPE|UNIX_SOCKET|udp://GROUP:PORT "
                  "[--mbo-feed-alt UNIX_SOCKET|udp://GROUP:PORT] "
                  "--mbo-snapshot FILE --mbo-venue N --mbo-tick N --mbo-slots N\n"

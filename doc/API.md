@@ -37,7 +37,7 @@ The web console in `pitlane-trading` (`pitlane-trading/client/index.html`) uses 
 | Systems overview | Ops |
 | --- | --- |
 | ![Systems overview](images/console-systems-en.jpg) | ![Ops tab](images/console-ops-en.jpg) |
-| ![Trade tab](images/console-trade-20261226-en.jpg) | ![Research tab](images/console-research-en.jpg) |
+| ![Trade tab](images/console-trade-20261226-en.jpg) | ![Research tab](images/console-research-20261226-en.jpg) |
 
 The Data tab adds quote/trade/order quality checks, cleaned CSV export, minute bars with session filters, minute completeness, daily-bar scoring, multi-source fusion, and data-file freshness checks beyond the block tape viewer; Clearing includes clearing tasks, the final report, settlement-detail/custody reconciliation with A/B class fields, ETF create/redeem expansion, and account-day fee split; the Following tab shows trade-record PnL with close/open/preclose/TWAP/VWAP marks, live-book positions, dynamic scale, and merged model/live NAV reports.
 
